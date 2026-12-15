@@ -37,7 +37,7 @@ export function validateReport(body) {
     return data;
   });
   const platform = text(body.platform, 20);
-  if (!['iOS', 'macOS'].includes(platform)) throw new RequestError(400, 'Invalid platform');
+  if (!['iOS', 'macOS', 'Android'].includes(platform)) throw new RequestError(400, 'Invalid platform');
   return {
     id: body.id.toLowerCase(), title: text(body.title, 200), details: text(body.details, 10_000),
     appVersion: text(body.appVersion, 100), platform,

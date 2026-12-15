@@ -1,0 +1,1 @@
+Plinket is now on Android. Browse your Navidrome or Subsonic library, keep listening in the background, edit your queue and save albums for offline playback.

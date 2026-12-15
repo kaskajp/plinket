@@ -73,9 +73,16 @@ test('accepts an app report and decodes its screenshot', async t => {
   assert.equal(fixture.reports[0].apiKey, undefined);
 });
 
+test('accepts Android reports and preserves their platform', async t => {
+  const fixture = await serverFixture(t);
+  const response = await fixture.send(report({ platform: 'Android' }));
+  assert.equal(response.status, 201);
+  assert.equal(fixture.reports[0].platform, 'Android');
+});
+
 test('rejects malformed, empty, excessive and non-image payloads before calling Linear', async t => {
   const fixture = await serverFixture(t, { trustProxy: true });
-  const cases = [null, report({ title: '  ' }), report({ details: '' }), report({ title: 'x'.repeat(201) }),
+  const cases = [null, report({ platform: 'Other' }), report({ title: '  ' }), report({ details: '' }), report({ title: 'x'.repeat(201) }),
     report({ screenshots: Array(4).fill(jpeg.toString('base64')) }),
     report({ screenshots: [Buffer.from('not an image').toString('base64')] }),
     report({ screenshots: ['!!!!'] }), report({ id: 'other-issue' }), report({ screenshots: [{}] })];
