@@ -72,15 +72,25 @@ h1 {
     font-weight: 600;
 }
 
-.app-store-badge {
-    display: inline-block;
+.store-badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
     margin-top: 16px;
 }
 
-.app-store-badge img {
+.store-badges img {
     display: block;
     width: auto;
     height: 40px;
+}
+
+/* Google's asset includes clear space on all four sides. */
+.store-badges .google-play-badge {
+    height: 60px;
+    margin: -10px;
 }
 
 .features {
