@@ -1,0 +1,22 @@
+Plinket is a music player for your own Navidrome or Subsonic library. Pick an album, press play and keep listening when you switch apps.
+
+You need access to a compatible music server. Plinket does not include a streaming subscription or a catalog of music.
+
+Find a record
+• Browse albums, artists, playlists and favorites, or search for a song.
+• Filter by genre, mood, favorites and rating.
+• Sort by artist, title, year, rating, recently added or recently played.
+
+Take your music offline
+• Download whole albums or individual tracks.
+• Keep the original file or use Opus or MP3 when supported by your server and device.
+• Choose a storage limit and whether to download over metered connections.
+
+Control your queue
+• Play a song next, add it to the end or move it up the queue.
+• Shuffle, repeat, seek and control playback from Android’s media controls.
+• Return to your saved queue and position when you reopen Plinket.
+
+Plinket syncs favorites and listening history with your own server. There are no ads, trackers or separate Plinket accounts. You can send a problem report with optional screenshots from Settings.
+
+Plinket is an independent, unofficial client for Navidrome.

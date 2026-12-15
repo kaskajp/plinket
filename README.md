@@ -1,14 +1,16 @@
 # plinket
-Bare essentials native iOS/macOS music player for your Navidrome library
+Native music player for your Navidrome library on iPhone, iPad, Mac and Android.
 
 Album-first, intentional listening: browse albums, artists, playlists and favorites, search, play with a simple queue. Scrobbles to your server, supports lock screen / media keys, AirPlay and CarPlay. No discovery, mixes or radio.
 
-## Requirements
+For the Android app, see the [build and test instructions](Android/README.md). The Apple clients use the Xcode setup below.
+
+## Apple requirements
 - Xcode 27, iOS 27 / macOS 27
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
 - A Navidrome (or other Subsonic API) server
 
-## Getting started
+## Apple setup
 ```sh
 xcodegen generate      # creates Plinket.xcodeproj (not checked in)
 open Plinket.xcodeproj
@@ -23,8 +25,8 @@ swift test --package-path Packages/PlinketKit
 ## Offline listening
 Download an album from its track list or a song from its context menu. Completed
 downloads appear in **Downloads** and play from local storage, including after a
-restart without a network connection. They are kept in Application Support (not
-the evictable cache), separately for each server/account, and excluded from backups.
+restart without a network connection. Plinket keeps downloads in private storage, separate from the library cache,
+scoped to each server and account, and excluded from backups.
 
 Settings → Downloads controls downloading, Original/Opus/MP3 encoding, cellular
 access (off by default), and the storage limit (5 GB by default). Original uses the
@@ -42,6 +44,7 @@ transfers but keeps completed downloads for the next sign-in to that same accoun
 
 ## Layout
 ```
+Android/             Kotlin and Compose app with Media3 playback
 App/                 SwiftUI app (one multiplatform target)
   Shared/            views shared by iOS and macOS
   iOS/               tab root, mini player, Now Playing, CarPlay
@@ -56,7 +59,7 @@ Packages/PlinketKit/
 
 ## Problem reports
 
-**About Plinket → Report a Problem** opens a native form on iPhone, iPad and Mac.
+**About Plinket → Report a Problem** opens a native form on iPhone, iPad, Mac and Android.
 Reports include a summary, description, up to three optional screenshots, app/OS
 version and language. Screenshots are resized and re-encoded without source
 metadata. Failed submissions keep the draft open for retry; a success message

@@ -1,6 +1,5 @@
 #!/usr/bin/env swift
-// Renders the App Store product page header (3840 × 1646) and search results (3840 × 2560) images:
-// the app icon's line, drawn level as a waveform, on the icon's purple.
+// Renders the App Store header and search images and the Google Play feature graphic.
 //
 // Usage: scripts/render-store-art.swift [output directory, default build/store-art]
 import AppKit
@@ -159,3 +158,10 @@ search.drawCenteredText(title, size: search.size.height * 0.085, weight: .bold, 
 search.drawCenteredText(subtitle, size: search.size.height * 0.042, weight: .medium, color: color(196, 178, 214), centerY: search.size.height * 0.33)
 search.drawWaveform(center: CGPoint(x: search.size.width / 2, y: search.size.height * 0.66), height: search.size.height * 0.44)
 try search.write(to: outputDirectory.appending(path: "search.png"))
+
+let feature = Canvas(width: 1024, height: 500)
+feature.fillBackground(glowCenterY: 292)
+feature.drawCenteredText("Plinket", size: 78, weight: .bold, color: color(247, 241, 252), centerY: 113)
+feature.drawCenteredText(title, size: 34, weight: .medium, color: color(207, 190, 225), centerY: 194)
+feature.drawWaveform(center: CGPoint(x: 512, y: 334), height: 172)
+try feature.write(to: outputDirectory.appending(path: "feature-graphic.png"))

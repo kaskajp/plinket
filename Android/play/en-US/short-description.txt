@@ -1,0 +1,1 @@
+Play albums from your Navidrome or Subsonic server, online and offline.
