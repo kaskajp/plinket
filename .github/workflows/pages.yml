@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - docs/**
+      - Dockerfile
+      - .dockerignore
+      - nginx.conf
       - scripts/build-site.py
       - scripts/requirements-site.txt
       - scripts/test_build_site.py
@@ -12,6 +15,9 @@ on:
   pull_request:
     paths:
       - docs/**
+      - Dockerfile
+      - .dockerignore
+      - nginx.conf
       - scripts/build-site.py
       - scripts/requirements-site.txt
       - scripts/test_build_site.py
@@ -24,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  group: website-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -57,34 +63,33 @@ jobs:
         run: python3 -m pip install -r scripts/requirements-site.txt
       - name: Test website generator
         run: python3 -m unittest discover -s scripts -p 'test_build_site.py'
-      - name: Build pull request with example content
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/build-site.py --repository "$GITHUB_REPOSITORY"
-      - name: Build website from approved Stowpot snapshot and published releases
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STOWPOT_PUBLICATION_JSON: ${{ vars.STOWPOT_PUBLICATION_JSON }}
-        run: python3 scripts/build-site.py --snapshot --repository "$GITHUB_REPOSITORY"
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/site
+      - name: Build with example content
+        run: python3 scripts/build-site.py
+      - name: Check production image
+        run: docker build -t plinket-site:ci .
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v5
-      - name: Deploy website
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Deploy Plinket and wait for Coolify
+        env:
+          APP: ${{ vars.PLINKET_COOLIFY_APP }}
+          TOKEN: ${{ secrets.PLINKET_COOLIFY_TOKEN }}
+        run: |
+          set -euo pipefail
+          api=https://cf.4z.nu/api/v1
+          auth="Authorization: Bearer ${TOKEN:?}"
+          response=$(curl -fsS --max-time 30 -X POST -H "$auth" "$api/deploy?uuid=${APP:?}&force=true")
+          deployment=$(jq -er '.deployments[0].deployment_uuid' <<< "$response")
+          echo "Coolify deployment $deployment"
+          while true; do
+            status=$(curl -fsS --max-time 30 -H "$auth" "$api/deployments/$deployment" | jq -er .status)
+            case "$status" in
+              finished) exit 0 ;;
+              queued|in_progress|pending) sleep 5 ;;
+              *) echo "Coolify deployment ended with $status"; exit 1 ;;
+            esac
+          done

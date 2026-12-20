@@ -1,12 +1,10 @@
 import importlib.util
-import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 spec = importlib.util.spec_from_file_location("build_site", Path(__file__).with_name("build-site.py"))
@@ -136,17 +134,24 @@ class PublicationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 site.load_publication(False)
 
-    @patch.dict(os.environ, {}, clear=True)
-    def test_pages_requires_an_explicit_valid_snapshot(self) -> None:
-        with self.assertRaises(ValueError):
-            site.load_snapshot()
-        os.environ["STOWPOT_PUBLICATION_JSON"] = "{"
-        with self.assertRaises(ValueError):
-            site.load_snapshot()
-        approved = site.example_publication()
-        approved["home"]["intro"] = "Published from Stowpot."
-        os.environ["STOWPOT_PUBLICATION_JSON"] = json.dumps(approved)
-        self.assertEqual(site.load_snapshot(), approved)
+    @patch.dict(os.environ, settings, clear=True)
+    def test_internal_cms_reads_the_configured_item_only(self) -> None:
+        os.environ["STOWPOT_URL"] = "http://fourz-cms-000000000000000000000000:8080"
+        with patch.object(site, "get_json") as read:
+            read.return_value = {"content": {"format": "json", "value": {"home": "from CMS"}}}
+            self.assertEqual(site.load_publication(True), {"home": "from CMS"})
+            connection, path, headers = read.call_args.args
+            self.assertEqual(connection.host, "fourz-cms-000000000000000000000000")
+            self.assertEqual(connection.port, 8080)
+            self.assertEqual(path, "/v1/items/" + self.settings["STOWPOT_PUBLICATION_ID"])
+            self.assertEqual(headers["Authorization"], "Bearer private-read-token")
+
+    @patch.dict(os.environ, settings, clear=True)
+    def test_plain_http_lookalike_does_not_receive_a_token(self) -> None:
+        os.environ["STOWPOT_URL"] = "http://fourz-cms-000000000000000000000000.example.org:8080"
+        with patch.object(site, "get_json") as read, self.assertRaises(ValueError):
+            site.load_publication(True)
+        read.assert_not_called()
 
     @patch.dict(os.environ, settings, clear=True)
     def test_server_copy_reaches_all_pages_as_text_without_credentials(self) -> None:
@@ -207,20 +212,24 @@ class FetchTests(unittest.TestCase):
     def test_all_api_pages_are_combined(self) -> None:
         first = release("v2.0.0", "2026-11-06T12:00:00Z")
         second = release("v1.0.0", "2026-10-01T12:00:00Z")
-        response = subprocess.CompletedProcess([], 0, json.dumps([[first], [second]]))
-        with patch.object(site.subprocess, "run", return_value=response) as run:
+        with patch.object(site, "get_json", side_effect=[[first] * 100, [second]]) as fetch:
             result = site.fetch_releases("kaskajp/plinket")
 
-        self.assertEqual(result, [first, second])
-        command = run.call_args.args[0]
-        self.assertIn("--paginate", command)
-        self.assertIn("Accept: application/vnd.github.html+json", command)
-        self.assertTrue(run.call_args.kwargs["check"])
+        self.assertEqual(result, [first] * 100 + [second])
+        self.assertEqual(fetch.call_args_list[1].args[1], "/repos/kaskajp/plinket/releases?per_page=100&page=2")
+        self.assertEqual(fetch.call_args.args[2]["Accept"], "application/vnd.github.html+json")
 
     def test_api_failure_aborts_build_instead_of_publishing_empty_state(self) -> None:
-        with patch.object(site.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "gh")):
-            with self.assertRaises(subprocess.CalledProcessError):
-                site.fetch_releases("kaskajp/plinket")
+        with patch.object(site, "get_json", side_effect=TimeoutError()), self.assertRaises(TimeoutError):
+            site.fetch_releases("kaskajp/plinket")
+
+    def test_redirect_is_not_followed_with_credentials(self) -> None:
+        connection = MagicMock()
+        connection.getresponse.return_value.__enter__.return_value.status = 302
+        with self.assertRaisesRegex(RuntimeError, "HTTP 302"):
+            site.get_json(connection, "/v1/items", {"Authorization": "Bearer private"})
+        connection.request.assert_called_once()
+        connection.close.assert_called_once()
 
 
 if __name__ == "__main__":

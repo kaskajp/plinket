@@ -87,39 +87,31 @@ On iPhone and iPad, **About Plinket → What’s New** reads a copy of `CHANGELO
 
 ## Website
 
-The website is static. The build reads one JSON publication from [Stowpot](https://github.com/kaskajp/stowpot) and the published release notes from GitHub. It renders the templates in `docs/` into `build/site/` for GitHub Pages. Visitors load local artwork and fonts. The browser never needs a CMS token.
+Coolify runs **Plinket Website** on `plinket.4z.nu`. At startup the container reads Plinket’s JSON publication from the private [Stowpot](https://github.com/kaskajp/stowpot) service and published release notes from the public GitHub API. The generator renders the templates in `docs/` into `build/site/`. Nginx serves the static output without CMS credentials. A failed fetch or invalid publication stops startup before the new container can serve traffic.
 
 ### Edit content
 
-Edit the existing Plinket item in Stowpot, then export and publish the approved revision as described below. The publication contains the homepage copy, features, FAQ, privacy policy, changelog introduction and page metadata. Use plain text. The templates escape HTML and keep navigation, contact and download links fixed. Feature icons can be `album`, `cassette` or `headphones`. Follow the structure in [the example publication](docs/site.json). The example also supplies local builds and pull requests.
+Edit **Plinket · plinket.4z.nu** in the production 4z Stowpot instance. Redeploy **Plinket Website** in Coolify or run **Deploy website** on `main` to publish the revision. The publication contains the homepage copy, features, FAQ, privacy policy, changelog introduction and page metadata. Use plain text. The templates escape HTML and keep navigation, contact and download links fixed. Feature icons can be `album`, `cassette` or `headphones`. Follow the structure in [the example publication](docs/site.json). Only local development and CI use the example by default.
 
-For a new instance, set `STOWPOT_URL` and a temporary `STOWPOT_WRITE_TOKEN` in your local shell. After installing the dependencies below, run `python3 scripts/build-site.py --seed` once. Save the printed item ID and unset the write token. Identical seeds reuse the same idempotency key. A changed example can create a separate item.
+To initialize a new instance over HTTPS or loopback, set `STOWPOT_URL` and a temporary `STOWPOT_WRITE_TOKEN` in your local shell. After installing the dependencies below, run `python3 scripts/build-site.py --seed` once. Save the printed item ID and unset the write token. Identical seeds reuse the same idempotency key. A changed example can create a separate item.
 
-### Configure GitHub Pages
+### Configure Coolify
 
-Use GitHub Actions as the Pages source and keep the custom domain `plinket.4z.nu`. The CMS stays private. GitHub builds from an approved snapshot of the public copy so release events can rebuild the site while the CMS is offline.
+Build the root `Dockerfile` from `main`. Use port 8080, health path `/` and the domain `https://plinket.4z.nu`. Set three production runtime variables only. Keep them out of build arguments and preview environments.
 
-On a machine with CMS access, export `STOWPOT_URL`, `STOWPOT_PUBLICATION_ID` and a dedicated `STOWPOT_READ_TOKEN`. Use the Python environment described below. Build the site and review the rendered pages and the exported JSON before publishing. The entire JSON value must be suitable for public distribution.
+| Variable | Value |
+| --- | --- |
+| `STOWPOT_URL` | Internal 4z CMS origin on the Coolify network, or an HTTPS origin |
+| `STOWPOT_PUBLICATION_ID` | UUID of Plinket’s JSON item |
+| `STOWPOT_READ_TOKEN` | Dedicated read-only credential |
 
-```sh
-python3 scripts/build-site.py --export build/publication.json
-gh variable set STOWPOT_PUBLICATION_JSON --repo kaskajp/plinket < build/publication.json
-gh workflow run pages.yml --ref main --repo kaskajp/plinket
-```
+GitHub Actions runs tests and checks the image before requesting a deployment through Coolify. Set the repository variable `PLINKET_COOLIFY_APP` to the application UUID and the secret `PLINKET_COOLIFY_TOKEN` to a read and deploy token restricted to that application. Keep Coolify auto-deploy and previews off to avoid duplicate deployments. Pull requests only run checks.
 
-The export contains the content value only. Keep credentials out of Actions. A build stops on missing or invalid content and leaves the previous deployment online. Pull requests use the example and never deploy. Rebuilding without a new export reuses the last approved copy.
+Pushes to `main` that change the website or its build trigger the workflow. Publishing, editing, unpublishing or deleting a GitHub release dispatches a fresh run on the default branch. Workflows that create releases with `GITHUB_TOKEN` must explicitly dispatch **Deploy website**.
 
-Pushes to `main` that change the site, generator, dependencies or workflow trigger a rebuild. Publishing, editing, unpublishing or deleting a GitHub release dispatches a fresh build on the default branch. Workflows that create releases with `GITHUB_TOKEN` must explicitly dispatch **Deploy website**.
+### Local build
 
-If an update fails, open the failed **Deploy website** run in Actions and inspect its logs. After fixing the cause, choose **Re-run all jobs**, or start a fresh **Run workflow** on `main`. A fresh run fetches the current release notes again. From an authenticated GitHub CLI:
-
-```sh
-gh workflow run pages.yml --ref main --repo kaskajp/plinket
-gh run list --workflow pages.yml --repo kaskajp/plinket
-gh run view <run-id> --log-failed --repo kaskajp/plinket
-```
-
-To build locally (Python 3.12+ and an authenticated [GitHub CLI](https://cli.github.com/)):
+Use Python 3.12 or later.
 
 ```sh
 python3 -m venv build/site-venv

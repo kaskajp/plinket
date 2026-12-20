@@ -5,11 +5,13 @@ import argparse
 from datetime import datetime
 from hashlib import sha256
 from html import escape
+from http.client import HTTPConnection, HTTPSConnection
 import json
 import os
 from pathlib import Path
+import re
 import shutil
-import subprocess
+from uuid import UUID
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from stowpot import Stowpot
@@ -24,6 +26,17 @@ def example_publication() -> dict:
     return json.loads((ROOT / "docs/site.json").read_text())
 
 
+def get_json(connection: HTTPConnection, path: str, headers: dict) -> dict | list:
+    try:
+        connection.request("GET", path, headers=headers)
+        with connection.getresponse() as response:
+            if response.status != 200:
+                raise RuntimeError(f"{connection.host} returned HTTP {response.status}")
+            return json.load(response)
+    finally:
+        connection.close()
+
+
 def load_publication(production: bool) -> dict:
     url = os.getenv("STOWPOT_URL")
     token = os.getenv("STOWPOT_READ_TOKEN")
@@ -32,18 +45,19 @@ def load_publication(production: bool) -> dict:
         return example_publication()
     if not all((url, token, item_id)):
         raise ValueError("Set STOWPOT_URL, STOWPOT_READ_TOKEN and STOWPOT_PUBLICATION_ID")
-    item = Stowpot(base_url=url, token=token).get_item(item_id)
+    # The SDK requires HTTPS outside loopback. Only the private Coolify service uses plain HTTP.
+    internal = re.fullmatch(r"http://(fourz-cms-[a-z0-9]{24}):8080", url)
+    if internal:
+        item = get_json(
+            HTTPConnection(internal[1], 8080, timeout=10),
+            f"/v1/items/{UUID(item_id)}", {"Authorization": f"Bearer {token}"},
+        )
+    else:
+        item = Stowpot(base_url=url, token=token).get_item(item_id)
     content = item["content"]
     if content["format"] != "json" or not isinstance(content["value"], dict):
         raise ValueError("Expected a JSON publication from Stowpot")
     return content["value"]
-
-
-def load_snapshot() -> dict:
-    snapshot = os.getenv("STOWPOT_PUBLICATION_JSON")
-    if not snapshot:
-        raise ValueError("Set STOWPOT_PUBLICATION_JSON to the approved Stowpot export")
-    return json.loads(snapshot)
 
 
 def seed_publication() -> str:
@@ -75,17 +89,20 @@ def feature_icon(name: str) -> str:
 
 
 def fetch_releases(repository: str) -> list[dict]:
-    result = subprocess.run(
-        [
-            "gh", "api", f"repos/{repository}/releases?per_page=100",
-            "--paginate", "--slurp",
-            "-H", "Accept: application/vnd.github.html+json",
-        ],
-        check=True,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    return [release for page in json.loads(result.stdout) for release in page]
+    releases = []
+    page = 1
+    while True:
+        batch = get_json(
+            HTTPSConnection("api.github.com", timeout=15),
+            f"/repos/{repository}/releases?per_page=100&page={page}",
+            {"Accept": "application/vnd.github.html+json", "User-Agent": "Plinket-website"},
+        )
+        if not isinstance(batch, list):
+            raise ValueError("Expected a list of GitHub releases")
+        releases.extend(batch)
+        if len(batch) < 100:
+            return releases
+        page += 1
 
 
 def release_html(release: dict) -> str:
@@ -137,18 +154,12 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--seed", action="store_true", help="Create the initial Stowpot publication and print its ID")
     mode.add_argument("--production", action="store_true", help="Require a live Stowpot publication")
-    mode.add_argument("--export", type=Path, help="Build from Stowpot and save the rendered publication's source outside the site")
-    mode.add_argument("--snapshot", action="store_true", help="Build from STOWPOT_PUBLICATION_JSON in GitHub Actions")
     args = parser.parse_args()
     if args.seed:
         print(seed_publication())
         return
-    if args.export and args.export.resolve().is_relative_to(args.output.resolve()):
-        parser.error("Choose an export path outside the public site")
-    publication = load_snapshot() if args.snapshot else load_publication(args.production or args.export is not None)
+    publication = load_publication(args.production)
     build_site(args.output, fetch_releases(args.repository), publication)
-    if args.export:
-        args.export.write_text(json.dumps(publication, ensure_ascii=False))
     print(f"Website built in {args.output}")
 
 

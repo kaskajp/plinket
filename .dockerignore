@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!nginx.conf
+!docs/
+!scripts/requirements-site.txt
+!scripts/build-site.py
