@@ -1,6 +1,8 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -45,13 +47,13 @@ class ChangelogTests(unittest.TestCase):
 
         result = site.render_changelog(self.template, [draft, prerelease])
 
-        self.assertIn("No releases have been published yet.", result)
+        self.assertIn("No release notes have been published on GitHub yet.", result)
         self.assertNotIn('<article class="release">', result)
 
     def test_no_releases_preserves_empty_state(self) -> None:
         result = site.render_changelog(self.template, [])
 
-        self.assertIn("No releases have been published yet.", result)
+        self.assertIn("No release notes have been published on GitHub yet.", result)
 
     def test_release_metadata_is_escaped_without_escaping_rendered_markdown(self) -> None:
         entry = release('v1.0.0 & "special"', "2026-11-06T12:00:00Z", '<p><a href="https://example.com">Details</a></p>')
@@ -66,10 +68,10 @@ class ChangelogTests(unittest.TestCase):
         entry = release("v1.0.0", "2026-11-06T12:00:00Z", "<p>Original notes.</p>")
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "site"
-            site.build_site(output, [entry])
+            site.build_site(output, [entry], site.example_publication())
             entry["body_html"] = "<p>Updated notes.</p>"
 
-            site.build_site(output, [entry])
+            site.build_site(output, [entry], site.example_publication())
 
             result = (output / "changelog/index.html").read_text()
             self.assertIn("Updated notes.", result)
@@ -89,15 +91,14 @@ class ChangelogTests(unittest.TestCase):
         preview = release("v1.2.0-beta", "2026-11-15T12:00:00Z", "<p>Preview release notes.</p>") | {"prerelease": True}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "checkout"
-            (root / "docs/changelog").mkdir(parents=True)
-            (root / "docs/changelog/index.html").write_text(self.template)
+            shutil.copytree(site.ROOT / "docs", root / "docs")
             (root / "CHANGELOG.md").write_text(
                 "# Changelog\n\n## [Unreleased]\nUnreleased app notes.\n\n"
                 "## [1.1.0 (2)] - 2026-11-15\nVersioned TestFlight notes.\n"
             )
             output = Path(directory) / "site"
             with patch.object(site, "ROOT", root):
-                site.build_site(output, [published, draft, preview])
+                site.build_site(output, [published, draft, preview], site.example_publication())
 
                 result = (output / "changelog/index.html").read_text()
                 self.assertIn("Public release notes.", result)
@@ -107,7 +108,7 @@ class ChangelogTests(unittest.TestCase):
                 self.assertNotIn("Versioned TestFlight notes.", result)
                 self.assertFalse((output / "CHANGELOG.md").exists())
 
-                site.build_site(output, [published, draft | {"draft": False}, preview])
+                site.build_site(output, [published, draft | {"draft": False}, preview], site.example_publication())
 
                 self.assertIn("Draft release notes.", (output / "changelog/index.html").read_text())
 
@@ -117,6 +118,89 @@ class ChangelogTests(unittest.TestCase):
 
         with self.assertRaises(KeyError):
             site.render_changelog(self.template, [entry])
+
+
+class PublicationTests(unittest.TestCase):
+    settings = {
+        "STOWPOT_URL": "https://cms.example.org",
+        "STOWPOT_READ_TOKEN": "private-read-token",
+        "STOWPOT_PUBLICATION_ID": "7eb72801-4dab-4aa3-84d0-926128885623",
+    }
+
+    def test_only_unconfigured_development_can_use_example_content(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(site.load_publication(False), site.example_publication())
+            with self.assertRaises(ValueError):
+                site.load_publication(True)
+            os.environ["STOWPOT_URL"] = self.settings["STOWPOT_URL"]
+            with self.assertRaises(ValueError):
+                site.load_publication(False)
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_pages_requires_an_explicit_valid_snapshot(self) -> None:
+        with self.assertRaises(ValueError):
+            site.load_snapshot()
+        os.environ["STOWPOT_PUBLICATION_JSON"] = "{"
+        with self.assertRaises(ValueError):
+            site.load_snapshot()
+        approved = site.example_publication()
+        approved["home"]["intro"] = "Published from Stowpot."
+        os.environ["STOWPOT_PUBLICATION_JSON"] = json.dumps(approved)
+        self.assertEqual(site.load_snapshot(), approved)
+
+    @patch.dict(os.environ, settings, clear=True)
+    def test_server_copy_reaches_all_pages_as_text_without_credentials(self) -> None:
+        publication = site.example_publication()
+        publication["home"]["intro"] = '<script>alert("music")</script>'
+        publication["home"]["faq"] = [{"question": "New question?", "answer": "New answer."}]
+        publication["privacy"]["sections"][0]["paragraphs"] = ["Revised policy."]
+        publication["changelog"]["intro"] = "New release intro."
+        with patch.object(site, "Stowpot") as client, tempfile.TemporaryDirectory() as directory:
+            read = client.return_value.get_item
+            read.return_value = {"content": {"format": "json", "value": publication}}
+            output = Path(directory)
+            site.build_site(output, [], site.load_publication(True))
+
+            read.assert_called_once_with(self.settings["STOWPOT_PUBLICATION_ID"])
+            home = (output / "index.html").read_text()
+            self.assertIn("&lt;script&gt;", home)
+            self.assertNotIn("<script>", home)
+            self.assertIn("New answer.", home)
+            self.assertIn("Revised policy.", (output / "privacy/index.html").read_text())
+            self.assertIn("New release intro.", (output / "changelog/index.html").read_text())
+            self.assertFalse((output / "site.json").exists())
+            self.assertFalse((output / "layout.html").exists())
+            for page in output.rglob("*.html"):
+                self.assertNotIn(self.settings["STOWPOT_READ_TOKEN"], page.read_text())
+
+    @patch.dict(os.environ, settings, clear=True)
+    def test_bad_format_or_outage_never_silently_substitutes_examples(self) -> None:
+        with patch.object(site, "Stowpot") as client:
+            read = client.return_value.get_item
+            read.return_value = {"content": {"format": "markdown", "value": "Wrong item"}}
+            with self.assertRaises(ValueError):
+                site.load_publication(True)
+            read.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                site.load_publication(True)
+
+    def test_invalid_publication_cannot_overwrite_the_previous_build(self) -> None:
+        publication = site.example_publication()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            site.build_site(output, [], publication)
+            original = (output / "index.html").read_text()
+            publication["home"]["intro"] = "Unpublished edit"
+            publication["privacy"]["sections"] = []
+            with self.assertRaises(ValueError):
+                site.build_site(output, [], publication)
+            self.assertEqual((output / "index.html").read_text(), original)
+
+    def test_untrusted_image_paths_are_rejected(self) -> None:
+        publication = site.example_publication()
+        publication["home"]["features"][0]["icon"] = "https://example.com/tracker"
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+            site.build_site(Path(directory), [], publication)
 
 
 class FetchTests(unittest.TestCase):
