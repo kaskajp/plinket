@@ -1,0 +1,94 @@
+{
+  "home": {
+    "title": "Plinket — An album-first music player for Navidrome",
+    "description": "Listen to your Navidrome or Subsonic library on iPhone, iPad and Mac. Browse albums, build a queue and play music over AirPlay.",
+    "subtitle": "Your music, album by album.",
+    "intro": "Play music from your Navidrome or Subsonic server on iPhone, iPad and Mac.",
+    "features": [
+      {
+        "icon": "album",
+        "title": "Browse by cover",
+        "body": "Flip through your albums, search for an artist or go straight to your playlists and favorites."
+      },
+      {
+        "icon": "cassette",
+        "title": "Line up the next track",
+        "body": "Reorder the queue, shuffle or repeat. Plinket remembers your queue when you reopen the app."
+      },
+      {
+        "icon": "headphones",
+        "title": "Listen anywhere",
+        "body": "Control playback from the Lock Screen or your keyboard. Send music to your speakers with AirPlay."
+      }
+    ],
+    "faq": [
+      {
+        "question": "What do I need to get started?",
+        "answer": "You’ll need access to Navidrome or another Subsonic-compatible music server. Open Plinket and enter your server address, username and password. Your albums will appear in the library."
+      },
+      {
+        "question": "Does Plinket recommend music?",
+        "answer": "Plinket opens on your own albums. There’s no discovery feed, radio or automatic mix. You choose what plays next."
+      },
+      {
+        "question": "Will my server remember what I play?",
+        "answer": "Plinket syncs favorites and sends your plays to your server as scrobbles. If the server is unreachable, Plinket saves those plays and sends them later."
+      },
+      {
+        "question": "Does Plinket track me?",
+        "answer": "Plinket has no analytics, ads or tracking. You sign in directly to your music server without creating a Plinket account."
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Plinket Privacy Policy",
+    "description": "Plinket has no analytics or tracking. Optional problem reports are sent only when you choose to submit them.",
+    "updated": "Last updated December 15, 2026",
+    "intro": "Plinket is a music player for your own Navidrome or Subsonic server. There are no Plinket accounts, analytics, ads or tracking. We do not sell your data. Optional problem reports are sent only when you choose to submit them.",
+    "sections": [
+      {
+        "title": "What stays on your device",
+        "paragraphs": [
+          "Plinket saves your server address and login on your device. On iPhone, iPad and Mac, the system Keychain protects your password. On Android, a key in Android Keystore encrypts your saved login. Plinket also keeps a local copy of library details and cover art, your queue and any plays waiting to be sent to your server. Signing out clears the saved login, library cache, queue and pending plays.",
+          "Music you download for offline listening stays on the device when you sign out. Plinket makes it available again when you sign back in to the same server and account. To remove the files, use Delete all downloads in Settings before signing out."
+        ]
+      },
+      {
+        "title": "What goes to your server",
+        "paragraphs": [
+          "For music playback, Plinket talks to the server you sign in to. It sends that server the requests needed to browse and play your music, the songs you play (scrobbles) and the artists, albums and songs you mark as favorites. Your password is never sent; Plinket signs in with a token derived from it. Plinket connects over HTTPS, except to a server on your local network that you enter with an http:// address. What your server does with this information is up to whoever runs it."
+        ]
+      },
+      {
+        "title": "Optional problem reports",
+        "paragraphs": [
+          "When you submit Report a Problem, Plinket sends your summary, description, chosen screenshots, app version, operating system and language over HTTPS to a developer-operated relay. The relay forwards the report to the developer’s private Linear issue tracker for support. No music server address, username, password or listening history is added automatically. Screenshots are resized and re-encoded without source photo metadata; review their visible contents and your description for private information before sending.",
+          "The relay uses your IP address temporarily in memory to limit abuse and does not save report contents or IP addresses to disk. Your report and screenshots are stored in Linear and are available to the developer for investigation. They are not used for advertising or tracking. You can request deletion through the contact link below; include the report summary and approximate submission time so the developer can locate it."
+        ]
+      },
+      {
+        "title": "Local network",
+        "paragraphs": [
+          "If your server is on your local network, iOS and macOS ask for permission to connect to it. Plinket uses that permission only to reach your server. On Android, Plinket checks network availability and whether your connection is metered to apply your download preferences."
+        ]
+      },
+      {
+        "title": "Crash reports",
+        "paragraphs": [
+          "If you choose to share analytics with Apple in your device settings, Apple may share anonymous crash reports with the developer. Google Play may also provide crash and performance data through Android vitals. Plinket does not include a separate crash reporting service."
+        ]
+      },
+      {
+        "title": "Changes",
+        "paragraphs": [
+          "If this policy changes, the new version will be posted on this page with a new date."
+        ]
+      }
+    ]
+  },
+  "changelog": {
+    "title": "Plinket Changelog",
+    "description": "What's new in Plinket. Release notes for published versions.",
+    "intro": "Release notes from GitHub, newest first."
+  }
+}

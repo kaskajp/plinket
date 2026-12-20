@@ -1,49 +1,16 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Plinket Privacy Policy</title>
-    <meta name="description" content="Plinket has no analytics or tracking. Optional problem reports are sent only when you choose to submit them.">
-    <link rel="icon" href="../icon.png">
-    <link rel="stylesheet" href="../style.css">
-</head>
-<body>
-    <main class="document">
-        <a class="back" href="../">← Plinket</a>
-        <h1>Privacy Policy</h1>
-        <p class="updated">Last updated December 15, 2026</p>
+{% extends "layout.html" %}
+{% block content %}
+        <h1><span aria-hidden="true">&gt;_</span> Privacy Policy</h1>
+        <p class="updated">{{ page.updated | text }}</p>
+        <p>{{ page.intro | text }}</p>
 
-        <p>Plinket is a music player for your own Navidrome or Subsonic server. There are no Plinket accounts, analytics, ads or tracking. We do not sell your data. Optional problem reports are sent only when you choose to submit them.</p>
-
-        <h2>What stays on your device</h2>
-        <p>Plinket saves your server address and login on your device. On iPhone, iPad and Mac, the system Keychain protects your password. On Android, a key in Android Keystore encrypts your saved login. Plinket also keeps a local copy of library details and cover art, your queue and any plays waiting to be sent to your server. Signing out clears the saved login, library cache, queue and pending plays.</p>
-        <p>Music you download for offline listening stays on the device when you sign out. Plinket makes it available again when you sign back in to the same server and account. To remove the files, use Delete all downloads in Settings before signing out.</p>
-
-        <h2>What goes to your server</h2>
-        <p>For music playback, Plinket talks to the server you sign in to. It sends that server the requests needed to browse and play your music, the songs you play (scrobbles) and the artists, albums and songs you mark as favorites. Your password is never sent; Plinket signs in with a token derived from it. Plinket connects over HTTPS, except to a server on your local network that you enter with an http:// address. What your server does with this information is up to whoever runs it.</p>
-
-        <h2>Optional problem reports</h2>
-        <p>When you submit Report a Problem, Plinket sends your summary, description, chosen screenshots, app version, operating system and language over HTTPS to a developer-operated relay. The relay forwards the report to the developer’s private Linear issue tracker for support. No music server address, username, password or listening history is added automatically. Screenshots are resized and re-encoded without source photo metadata; review their visible contents and your description for private information before sending.</p>
-        <p>The relay uses your IP address temporarily in memory to limit abuse and does not save report contents or IP addresses to disk. Your report and screenshots are stored in Linear and are available to the developer for investigation. They are not used for advertising or tracking. You can request deletion through the contact link below; include the report summary and approximate submission time so the developer can locate it.</p>
-
-        <h2>Local network</h2>
-        <p>If your server is on your local network, iOS and macOS ask for permission to connect to it. Plinket uses that permission only to reach your server. On Android, Plinket checks network availability and whether your connection is metered to apply your download preferences.</p>
-
-        <h2>Crash reports</h2>
-        <p>If you choose to share analytics with Apple in your device settings, Apple may share anonymous crash reports with the developer. Google Play may also provide crash and performance data through Android vitals. Plinket does not include a separate crash reporting service.</p>
-
-        <h2>Changes</h2>
-        <p>If this policy changes, the new version will be posted on this page with a new date.</p>
+        {% for section in page.sections | rows %}
+        <h2>{{ section.title | text }}</h2>
+        {% for paragraph in section.paragraphs | rows %}
+        <p>{{ paragraph | text }}</p>
+        {% endfor %}
+        {% endfor %}
 
         <h2>Contact</h2>
         <p>Questions about privacy can be raised on <a href="https://github.com/kaskajp/plinket/issues">GitHub</a>.</p>
-
-        <footer>
-            <a href="../">Plinket</a>
-            <a href="../changelog/">Changelog</a>
-            <a href="https://github.com/kaskajp/plinket">GitHub</a>
-        </footer>
-    </main>
-</body>
-</html>
+{% endblock %}

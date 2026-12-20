@@ -6,12 +6,14 @@ on:
     paths:
       - docs/**
       - scripts/build-site.py
+      - scripts/requirements-site.txt
       - scripts/test_build_site.py
       - .github/workflows/pages.yml
   pull_request:
     paths:
       - docs/**
       - scripts/build-site.py
+      - scripts/requirements-site.txt
       - scripts/test_build_site.py
       - .github/workflows/pages.yml
   release:
@@ -51,12 +53,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install website dependencies
+        run: python3 -m pip install -r scripts/requirements-site.txt
       - name: Test website generator
         run: python3 -m unittest discover -s scripts -p 'test_build_site.py'
-      - name: Build website from published releases
+      - name: Build pull request with example content
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/build-site.py --repository "$GITHUB_REPOSITORY"
+      - name: Build website from approved Stowpot snapshot and published releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STOWPOT_PUBLICATION_JSON: ${{ vars.STOWPOT_PUBLICATION_JSON }}
+        run: python3 scripts/build-site.py --snapshot --repository "$GITHUB_REPOSITORY"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/site

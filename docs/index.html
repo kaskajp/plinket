@@ -1,40 +1,54 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Plinket</title>
-    <meta name="description" content="A bare-essentials music player for your Navidrome library, made for intentional, album-first listening. For iPhone, iPad and Mac. Now available on the App Store.">
-    <link rel="icon" href="icon.png">
-    <link rel="apple-touch-icon" href="icon.png">
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <main>
-        <section class="hero">
-            <img class="icon" src="icon.png" alt="Plinket app icon">
-            <h1>Plinket</h1>
-            <p class="tagline">A bare-essentials music player for your Navidrome library, made for intentional, album-first listening.</p>
-            <p class="availability">For iPhone, iPad and Mac. Now available on the App Store.</p>
-            <a class="app-store-badge" href="https://apps.apple.com/app/plinket/id6824531141">
-                <img src="app-store-badge.svg" alt="Download on the App Store" width="120" height="40">
-            </a>
+{% extends "layout.html" %}
+{% block metadata %}
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ page.title | text }}">
+    <meta property="og:description" content="{{ page.description | text }}">
+    <meta property="og:url" content="https://plinket.4z.nu/">
+    <meta property="og:image" content="https://plinket.4z.nu/moonlight-share.jpg">
+    <meta property="og:image:alt" content="A cat in purple headphones listens to a cassette by a moonlit lake.">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+{% endblock %}
+{% block content %}
+        <div class="hero">
+            <picture>
+                <source media="(max-width: 760px)" srcset="moonlight-small.webp">
+                <img src="moonlight.webp" width="1983" height="793" alt="" fetchpriority="high">
+            </picture>
+            <div class="wrap">
+                <h1><img src="wordmark.svg" width="424" height="80" alt="Plinket"></h1>
+                <p class="subtitle">{{ page.subtitle | text }}</p>
+                <p class="intro">{{ page.intro | text }}</p>
+                <div class="actions">
+                    <a class="app-store-badge" href="https://apps.apple.com/app/plinket/id6824531141">
+                        <img src="app-store-badge.svg" alt="Download on the App Store" width="156" height="52">
+                    </a>
+                    <a href="https://github.com/kaskajp/plinket">GitHub ↗</a>
+                </div>
+            </div>
+        </div>
+
+        <section class="wrap" id="features" aria-labelledby="features-title">
+            <h2 id="features-title"><span aria-hidden="true">&gt;_</span> Features</h2>
+            <ul class="features">
+                {% for feature in page.features | rows %}
+                <li>
+                    <img src="{{ feature.icon | icon }}" width="52" height="44" alt="">
+                    <h3>{{ feature.title | text }}</h3>
+                    <p>{{ feature.body | text }}</p>
+                </li>
+                {% endfor %}
+            </ul>
         </section>
 
-        <ul class="features">
-            <li><strong>Albums first</strong><span>Browse your library by album, artist, playlist and favorites, or search it.</span></li>
-            <li><strong>Just play</strong><span>A simple queue with near-gapless playback, shuffle and repeat.</span></li>
-            <li><strong>Everywhere you listen</strong><span>Lock screen, Control Center, media keys and AirPlay.</span></li>
-            <li><strong>Your server</strong><span>Scrobbles plays and syncs favorites with Navidrome or any Subsonic server.</span></li>
-            <li><strong>Nothing extra</strong><span>No discovery, mixes, radio or recommendations.</span></li>
-            <li><strong>Private</strong><span>No accounts, analytics or tracking. Your music stays between you and your server.</span></li>
-        </ul>
-
-        <footer>
-            <a href="changelog/">Changelog</a>
-            <a href="privacy/">Privacy Policy</a>
-            <a href="https://github.com/kaskajp/plinket">GitHub</a>
-        </footer>
-    </main>
-</body>
-</html>
+        <section class="wrap" id="faq" aria-labelledby="faq-title">
+            <h2 id="faq-title"><span aria-hidden="true">&gt;_</span> FAQ</h2>
+            {% for entry in page.faq | rows %}
+            <details{% if loop.first %} open{% endif %}>
+                <summary>{{ entry.question | text }}</summary>
+                <p>{{ entry.answer | text }}</p>
+            </details>
+            {% endfor %}
+        </section>
+{% endblock %}

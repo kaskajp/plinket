@@ -87,11 +87,29 @@ On iPhone and iPad, **About Plinket → What’s New** reads a copy of `CHANGELO
 
 ## Website
 
-The static source lives in `docs/`. The **Deploy website** workflow builds `build/site/` with `scripts/build-site.py`, using the GitHub API's rendered Markdown for release notes, then deploys the artifact to GitHub Pages. It fetches every page of releases and orders public releases by publication date, newest first. API failures stop the build and leave the previous deployment intact. Pull requests run the tests and build without deploying.
+The website is static. The build reads one JSON publication from [Stowpot](https://github.com/kaskajp/stowpot) and the published release notes from GitHub. It renders the templates in `docs/` into `build/site/` for GitHub Pages. Visitors load local artwork and fonts. The browser never needs a CMS token.
 
-One-time setup after merging the workflow: in **Settings → Pages → Build and deployment → Source**, select **GitHub Actions** instead of **Deploy from a branch**. Keep the existing custom domain, `plinket.4z.nu`. Run **Actions → Deploy website → Run workflow** on `main` for the first deployment. The workflow uses the built-in `GITHUB_TOKEN`; no personal token or additional secret is needed.
+### Edit content
 
-The site rebuilds when `docs/` or the generator/workflow changes on `main`, when a release is published, edited, unpublished or deleted, and on manual runs. Release events dispatch a fresh run on the default branch: this uses the current website source and satisfies the existing `github-pages` environment restriction to branch deployments. The dispatch job has `actions: write`; only the deploy job has `pages: write` and `id-token: write`. If a release is published by another workflow, that workflow must explicitly dispatch **Deploy website**: GitHub does not trigger another workflow for release events created using `GITHUB_TOKEN`.
+Edit the existing Plinket item in Stowpot, then export and publish the approved revision as described below. The publication contains the homepage copy, features, FAQ, privacy policy, changelog introduction and page metadata. Use plain text. The templates escape HTML and keep navigation, contact and download links fixed. Feature icons can be `album`, `cassette` or `headphones`. Follow the structure in [the example publication](docs/site.json). The example also supplies local builds and pull requests.
+
+For a new instance, set `STOWPOT_URL` and a temporary `STOWPOT_WRITE_TOKEN` in your local shell. After installing the dependencies below, run `python3 scripts/build-site.py --seed` once. Save the printed item ID and unset the write token. Identical seeds reuse the same idempotency key. A changed example can create a separate item.
+
+### Configure GitHub Pages
+
+Use GitHub Actions as the Pages source and keep the custom domain `plinket.4z.nu`. The CMS stays private. GitHub builds from an approved snapshot of the public copy so release events can rebuild the site while the CMS is offline.
+
+On a machine with CMS access, export `STOWPOT_URL`, `STOWPOT_PUBLICATION_ID` and a dedicated `STOWPOT_READ_TOKEN`. Use the Python environment described below. Build the site and review the rendered pages and the exported JSON before publishing. The entire JSON value must be suitable for public distribution.
+
+```sh
+python3 scripts/build-site.py --export build/publication.json
+gh variable set STOWPOT_PUBLICATION_JSON --repo kaskajp/plinket < build/publication.json
+gh workflow run pages.yml --ref main --repo kaskajp/plinket
+```
+
+The export contains the content value only. Keep credentials out of Actions. A build stops on missing or invalid content and leaves the previous deployment online. Pull requests use the example and never deploy. Rebuilding without a new export reuses the last approved copy.
+
+Pushes to `main` that change the site, generator, dependencies or workflow trigger a rebuild. Publishing, editing, unpublishing or deleting a GitHub release dispatches a fresh build on the default branch. Workflows that create releases with `GITHUB_TOKEN` must explicitly dispatch **Deploy website**.
 
 If an update fails, open the failed **Deploy website** run in Actions and inspect its logs. After fixing the cause, choose **Re-run all jobs**, or start a fresh **Run workflow** on `main`. A fresh run fetches the current release notes again. From an authenticated GitHub CLI:
 
@@ -104,12 +122,15 @@ gh run view <run-id> --log-failed --repo kaskajp/plinket
 To build locally (Python 3.12+ and an authenticated [GitHub CLI](https://cli.github.com/)):
 
 ```sh
+python3 -m venv build/site-venv
+source build/site-venv/bin/activate
+python3 -m pip install -r scripts/requirements-site.txt
 python3 -m unittest discover -s scripts -p 'test_build_site.py'
 python3 scripts/build-site.py
 python3 -m http.server 8000 --directory build/site
 ```
 
-Open `http://localhost:8000/changelog/`. Generated files stay in the ignored `build/` directory; do not copy them back into `docs/`.
+Open `http://localhost:8000/`. To test the CMS, export the three read settings above and run `python3 scripts/build-site.py --production`. Local Stowpot instances can use HTTP on loopback. A partially configured build fails even without `--production`. Generated files stay in the ignored `build/` directory; do not copy them back into `docs/`.
 
 ## App Store art
 `scripts/render-store-art.swift` renders the product page header and search results images into `build/store-art/`. The tagline is set at the top of the script.
