@@ -47,4 +47,8 @@ adb -s "$SERIAL" shell am instrument -w -e class "${testClass}#coldStartOfflineA
 
 ## Distribution
 
-`./gradlew :app:bundleRelease` produces an unsigned bundle locally. The provisional release ID is `nu.fourz.plinket`. Confirm the ID, target SDK, signing and Play declarations before uploading. Keep signing keys outside the repository. Test the release on a phone and with physical Bluetooth and Android Auto hardware. A MediaBrowser instrumentation check only exercises the on-device service.
+The [website](https://plinket.4z.nu/) distributes `nu.fourz.plinket.direct` for Android 9 and later. Download and open the newer APK to update in place. The Google Play app uses `nu.fourz.plinket` and stores its login and downloads separately.
+
+Build the website APK with `./gradlew :app:assembleDirect :app:testDirectUnitTest :app:lintDirect`. Sign `app/build/outputs/apk/direct/app-direct-unsigned.apk` with the existing Plinket upload key using `apksigner`. Keep the key outside the repository. For updates, increase the version code and use the same signing certificate. Verify the signature and test installation before publishing the versioned APK and its SHA-256 on GitHub Releases. Update the download link in `docs/index.html` once the asset is public.
+
+`./gradlew :app:bundleRelease` produces the unsigned Play bundle. Test the release on a phone and with physical Bluetooth and Android Auto hardware. A MediaBrowser instrumentation check only exercises the on-device service.

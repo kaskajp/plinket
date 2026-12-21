@@ -19,6 +19,11 @@ android {
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        create("direct") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".direct"
+            matchingFallbacks += "release"
+        }
     }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/notes"))
     buildFeatures { compose = true; buildConfig = true }
@@ -26,6 +31,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("direct")) {
+    // Website downloads don't get Play's compression during delivery.
+    it.packaging.dex.useLegacyPackaging.set(true)
 }
 
 kotlin {
