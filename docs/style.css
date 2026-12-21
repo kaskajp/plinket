@@ -136,9 +136,22 @@ footer .brand { font-size: 16px }
 
 .subtitle { font: 700 clamp(19px, 1.65vw, 25px)/1.4 var(--mono); letter-spacing: -.035em }
 .intro { color: #eee3fb; font-size: 19px; line-height: 1.55; margin: 12px 0 26px; max-width: 410px; text-wrap: balance }
-.actions { gap: 26px; flex-wrap: wrap }
+.actions { gap: 14px; flex-wrap: wrap }
 .actions a { display: inline-flex; align-items: center; min-height: 44px }
-.app-store-badge:hover { filter: brightness(1.25) }
+.actions a:hover { filter: brightness(1.25) }
+.apk-badge {
+    justify-content: center;
+    gap: 8px;
+    width: 156px;
+    height: 52px;
+    background: black;
+    border: 1px solid #a6a6a6;
+    border-radius: 10px;
+    color: white;
+    font: 500 13px/1.1 "Space Grotesk", sans-serif;
+}
+.apk-badge svg { color: var(--accent) }
+.apk-badge strong { display: block; font-size: 18px; letter-spacing: -.04em }
 
 section { padding-block: 56px }
 section + section { border-top: 1px solid var(--border) }
@@ -224,8 +237,11 @@ main p a:hover, .release-notes a:hover { color: white }
     }
     .hero h1 { width: min(82vw, 420px); margin-bottom: 20px }
     .intro { max-width: 410px; margin: 10px 0 22px; text-wrap: pretty }
-    .actions { gap: 20px; font-size: 14px }
-    .app-store-badge img { width: 144px; height: 48px }
+    .actions { gap: 10px }
+    .app-store-badge img, .apk-badge { width: min(41vw, 144px); height: min(13.67vw, 48px) }
+    .apk-badge { gap: 6px; font-size: 12px }
+    .apk-badge strong { font-size: min(4.7vw, 17px) }
+    .apk-badge svg { width: 24px }
     section { padding-block: 40px }
     .features { grid-template-columns: 1fr; gap: 26px; margin-top: 26px }
     .features li { display: grid; grid-template-columns: 42px 1fr; column-gap: 16px }
@@ -236,6 +252,7 @@ main p a:hover, .release-notes a:hover { color: white }
     .document h2 { font-size: 20px }
     footer { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 22px 10px; padding-block: 28px; font-size: 12px }
     footer a:nth-child(even) { text-align: right }
+    .home footer a:last-child { grid-column: 1 / -1 }
 }
 
 @media (max-width: 395px) {

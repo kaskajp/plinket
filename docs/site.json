@@ -1,9 +1,9 @@
 {
   "home": {
     "title": "Plinket — An album-first music player for Navidrome",
-    "description": "Listen to your Navidrome or Subsonic library on iPhone, iPad and Mac. Browse albums, build a queue and play music over AirPlay.",
+    "description": "Listen to your Navidrome or Subsonic library on Android, iPhone, iPad and Mac. Browse albums, build a queue and download music for offline listening.",
     "subtitle": "Your music, album by album.",
-    "intro": "Play music from your Navidrome or Subsonic server on iPhone, iPad and Mac.",
+    "intro": "Play music from your Navidrome or Subsonic server on Android, iPhone, iPad and Mac.",
     "features": [
       {
         "icon": "album",
@@ -18,13 +18,21 @@
       {
         "icon": "headphones",
         "title": "Listen anywhere",
-        "body": "Control playback from the Lock Screen or your keyboard. Send music to your speakers with AirPlay."
+        "body": "Keep listening in the background, control playback from the lock screen or download albums for offline listening."
       }
     ],
     "faq": [
       {
         "question": "What do I need to get started?",
         "answer": "You’ll need access to Navidrome or another Subsonic-compatible music server. Open Plinket and enter your server address, username and password. Your albums will appear in the library."
+      },
+      {
+        "question": "How do I install Plinket on Android?",
+        "answer": "On Android 9 or later, tap “Download Android APK” and open the file. If prompted, allow your browser to install apps from this source, then tap Install. You can turn that permission off again afterward."
+      },
+      {
+        "question": "How do I update the Android app?",
+        "answer": "Download the latest APK here and install it over your existing copy to keep your settings and offline music. A future Google Play version will be a separate app. If you switch, you’ll need to sign in again and download your music again."
       },
       {
         "question": "Does Plinket recommend music?",

@@ -33,9 +33,9 @@
         {% if path != 'privacy/' %}
         <a href="{{ root }}privacy/">Privacy Policy</a>
         {% endif %}
-        {% if path == 'privacy/' %}
+        {% if path != 'changelog/' %}
         <a href="https://github.com/kaskajp/plinket">GitHub ↗</a>
-        {% elif path == 'changelog/' %}
+        {% else %}
         <a href="https://github.com/kaskajp/plinket/releases">GitHub Releases ↗</a>
         {% endif %}
         <a href="https://4z.nu/">Made by Jonas at 4z.nu ↗</a>
