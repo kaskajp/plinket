@@ -82,16 +82,60 @@
         }
     }
 
+    const blossoms = [[1740, 25], [1870, 86], [1960, 176], [1915, 15]];
+    const falling = [];
+    const maxFlight = 14;
+    let nextPetal = -maxFlight;
+
+    function releasePetal(start) {
+        const [x, y] = blossoms[Math.floor(Math.random() * blossoms.length)];
+        falling.push({
+            start, x, y,
+            duration: 10 + Math.random() * (maxFlight - 10),
+            drift: 180 + Math.random() * 230,
+            phase: Math.random() * Math.PI * 2,
+            sway: 1.1 + Math.random() * .9,
+            arc: 12 + Math.random() * 19,
+            spin: 1.8 + Math.random() * 2.4,
+            size: .7 + Math.random() * .55,
+            color: Math.random() < .5 ? "#f5a1dd" : "#d184f3"
+        });
+    }
+
+    function drawPetal(petal, time, age) {
+        const progress = age / petal.duration;
+        const swing = age * petal.sway + petal.phase;
+        const breeze = 16 * (Math.sin(time * .65) - Math.sin(petal.start * .65));
+        const x = petal.x - progress * petal.drift + petal.arc * (Math.sin(swing) - Math.sin(petal.phase)) + breeze;
+        const y = petal.y + progress * (630 - petal.y) + 5 * Math.sin(2 * swing);
+        const turn = age * petal.spin + petal.phase;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(.8 * Math.cos(swing) + .35 * Math.sin(turn));
+        ctx.scale(petal.size, petal.size * (.28 + .72 * Math.abs(Math.cos(turn))));
+        ctx.globalAlpha = Math.min(.95, age, (1 - progress) * 6);
+        ctx.fillStyle = petal.color;
+        ctx.fillRect(-5, -2, 10, 4);
+        ctx.fillRect(-3, -4, 6, 8);
+        ctx.fillStyle = "#ffcfed";
+        ctx.fillRect(-3, -3, 4, 2);
+        ctx.restore();
+    }
+
     function petals(time) {
-        for (let i = 0; i < 7; i++) {
-            const progress = (i / 7 + time / (9 + i * .7)) % 1;
-            const flutter = progress * 18 + i * 2;
-            const x = 1810 + i * 30 - progress * (190 + i * 36) + 32 * Math.sin(flutter);
-            const y = 40 + progress * 540 + 10 * Math.cos(flutter);
-            ctx.globalAlpha = Math.min(1, progress * 8, (1 - progress) * 5);
-            ctx.fillStyle = i % 2 ? "#f5a1dd" : "#d184f3";
-            ctx.fillRect(x, y, 7, 4);
-            ctx.fillRect(x + 5 * Math.cos(flutter), y - 3, 5, 4);
+        nextPetal = Math.max(nextPetal, time - maxFlight);
+        while (nextPetal <= time) {
+            releasePetal(nextPetal);
+            nextPetal += 1.65 + Math.random() * 1.6;
+        }
+        for (let i = falling.length - 1; i >= 0; i--) {
+            const petal = falling[i];
+            const age = time - petal.start;
+            if (age >= petal.duration) {
+                falling.splice(i, 1);
+                continue;
+            }
+            drawPetal(petal, time, age);
         }
     }
 
