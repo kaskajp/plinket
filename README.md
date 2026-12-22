@@ -87,42 +87,7 @@ On iPhone and iPad, **About Plinket → What’s New** reads a copy of `CHANGELO
 
 ## Website
 
-Coolify runs **Plinket Website** on `plinket.4z.nu`. At startup the container reads Plinket’s JSON publication from the private [Stowpot](https://github.com/kaskajp/stowpot) service and published release notes from the public GitHub API. The generator renders the templates in `docs/` into `build/site/`. Nginx serves the static output without CMS credentials. A failed fetch or invalid publication stops startup before the new container can serve traffic.
-
-### Edit content
-
-Edit **Plinket · plinket.4z.nu** in the production 4z Stowpot instance. Redeploy **Plinket Website** in Coolify or run **Deploy website** on `main` to publish the revision. The publication contains the homepage copy, features, FAQ, privacy policy, changelog introduction and page metadata. Use plain text. The templates escape HTML and keep navigation, contact and download links fixed. Feature icons can be `album`, `cassette` or `headphones`. Follow the structure in [the example publication](docs/site.json). Only local development and CI use the example by default.
-
-To initialize a new instance over HTTPS or loopback, set `STOWPOT_URL` and a temporary `STOWPOT_WRITE_TOKEN` in your local shell. After installing the dependencies below, run `python3 scripts/build-site.py --seed` once. Save the printed item ID and unset the write token. Identical seeds reuse the same idempotency key. A changed example can create a separate item.
-
-### Configure Coolify
-
-Build the root `Dockerfile` from `main`. Use port 8080, health path `/` and the domain `https://plinket.4z.nu`. Set three production runtime variables only. Keep them out of build arguments and preview environments.
-
-| Variable | Value |
-| --- | --- |
-| `STOWPOT_URL` | Internal 4z CMS origin on the Coolify network, or an HTTPS origin |
-| `STOWPOT_PUBLICATION_ID` | UUID of Plinket’s JSON item |
-| `STOWPOT_READ_TOKEN` | Dedicated read-only credential |
-
-GitHub Actions runs tests and checks the image before requesting a deployment through Coolify. Set the repository variable `PLINKET_COOLIFY_APP` to the application UUID and the secret `PLINKET_COOLIFY_TOKEN` to a read and deploy token restricted to that application. Keep Coolify auto-deploy and previews off to avoid duplicate deployments. Pull requests only run checks.
-
-Pushes to `main` that change the website or its build trigger the workflow. Publishing, editing, unpublishing or deleting a GitHub release dispatches a fresh run on the default branch. Workflows that create releases with `GITHUB_TOKEN` must explicitly dispatch **Deploy website**.
-
-### Local build
-
-Use Python 3.12 or later.
-
-```sh
-python3 -m venv build/site-venv
-source build/site-venv/bin/activate
-python3 -m pip install -r scripts/requirements-site.txt
-python3 -m unittest discover -s scripts -p 'test_build_site.py'
-python3 scripts/build-site.py
-python3 -m http.server 8000 --directory build/site
-```
-
-Open `http://localhost:8000/`. To test the CMS, export the three read settings above and run `python3 scripts/build-site.py --production`. Local Stowpot instances can use HTTP on loopback. A partially configured build fails even without `--production`. Generated files stay in the ignored `build/` directory; do not copy them back into `docs/`.
+[Plinket’s website](https://plinket.4z.nu/) is maintained in a separate private repository. Its changelog follows the published releases of this app.
 
 ## App Store art
 `scripts/render-store-art.swift` renders the product page header and search results images into `build/store-art/`. The tagline is set at the top of the script.

@@ -1,27 +1,6 @@
-name: Deploy website
+name: Refresh website changelog
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - docs/**
-      - Dockerfile
-      - .dockerignore
-      - nginx.conf
-      - scripts/build-site.py
-      - scripts/requirements-site.txt
-      - scripts/test_build_site.py
-      - .github/workflows/pages.yml
-  pull_request:
-    paths:
-      - docs/**
-      - Dockerfile
-      - .dockerignore
-      - nginx.conf
-      - scripts/build-site.py
-      - scripts/requirements-site.txt
-      - scripts/test_build_site.py
-      - .github/workflows/pages.yml
   release:
     types: [published, released, edited, unpublished, deleted]
   workflow_dispatch:
@@ -30,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: website-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  group: website-release-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -48,43 +27,21 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: gh workflow run pages.yml --ref "$DEFAULT_BRANCH"
 
-  build:
-    if: github.event_name != 'release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.ref || github.event.repository.default_branch }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install website dependencies
-        run: python3 -m pip install -r scripts/requirements-site.txt
-      - name: Test website generator
-        run: python3 -m unittest discover -s scripts -p 'test_build_site.py'
-      - name: Build with example content
-        run: python3 scripts/build-site.py
-      - name: Check production image
-        run: docker build -t plinket-site:ci .
-
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Deploy Plinket and wait for Coolify
+      - name: Refresh the published changelog
         env:
-          APP: ${{ vars.PLINKET_COOLIFY_APP }}
+          api: ${{ secrets.PLINKET_COOLIFY_API }}
+          APP: ${{ secrets.PLINKET_COOLIFY_APP }}
           TOKEN: ${{ secrets.PLINKET_COOLIFY_TOKEN }}
         run: |
           set -euo pipefail
-          api=https://cf.4z.nu/api/v1
           auth="Authorization: Bearer ${TOKEN:?}"
           response=$(curl -fsS --max-time 30 -X POST -H "$auth" "$api/deploy?uuid=${APP:?}&force=true")
           deployment=$(jq -er '.deployments[0].deployment_uuid' <<< "$response")
-          echo "Coolify deployment $deployment"
           while true; do
             status=$(curl -fsS --max-time 30 -H "$auth" "$api/deployments/$deployment" | jq -er .status)
             case "$status" in
