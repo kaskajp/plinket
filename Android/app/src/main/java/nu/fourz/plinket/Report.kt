@@ -183,7 +183,7 @@ internal fun Report(session: Session) {
                 }
             }
             OutlinedButton({ picker.launch(arrayOf("image/*")) }, enabled = !draft.busy && draft.images.size < 3) { Text("Choose screenshots") }
-            Text("Your report, chosen screenshots, app version, Android version and language go to the developer’s Linear tracker. Plinket excludes your server address, password and listening history unless you include them yourself.")
+            Text("Your report, chosen screenshots, app version, Android version and language go to the developer’s private GitHub inbox. Plinket excludes your server address, password and listening history unless you include them yourself.")
             TextButton({ links.openUri("https://plinket.4z.nu/privacy/") }) { Text("Privacy policy") }
             draft.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (draft.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

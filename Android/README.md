@@ -11,7 +11,7 @@ Sign in with a server, username and password. Addresses default to HTTPS and may
 - A Media3 library service keeps playback running in the background. The same session supplies Android media controls and the Android Auto catalog. The queue, current song, position, shuffle order and repeat mode are restored paused on relaunch. Listening time controls scrobbling. Pending submissions are stored per account.
 - Settings controls downloads, metered networks, original files or server-transcoded Opus and MP3, and storage. Transfers run while Plinket is active. Completed downloads survive sign-out and are only available to that same server and user. Delete them from Settings before signing out if you want to free space.
 - Android Keystore protects saved login details. Account files live in private storage excluded from backup. Signing out clears the login, queue and cached library.
-- Settings → About Plinket includes release notes, privacy information and optional problem reports. Reports send the entered text, up to three re-encoded images, versions and locale to the Plinket HTTPS relay for Linear. The Android app has no Linear credential.
+- Settings → About Plinket includes release notes, privacy information and optional problem reports. Reports send the entered text, up to three re-encoded images, versions and locale to the developer’s private GitHub inbox through the Plinket HTTPS relay. The Android app has no GitHub credential.
 
 ## Build
 

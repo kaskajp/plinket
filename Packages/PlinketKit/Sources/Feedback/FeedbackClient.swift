@@ -17,7 +17,7 @@ public enum FeedbackError: LocalizedError {
     }
 }
 
-/// Sends reports to the developer's relay, without embedding a Linear credential.
+/// Sends reports to the developer's relay, without embedding a GitHub credential.
 public struct FeedbackClient: Sendable {
     private let endpoint: URL
     private let session: URLSession

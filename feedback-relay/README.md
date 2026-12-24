@@ -1,77 +1,68 @@
-# Plinket feedback relay on Raspberry Pi
+# Plinket feedback relay
 
-This dependency-free Node.js 24 service accepts the app's reports and JPEG
-screenshots, uploads screenshots to Linear, then creates an issue in the Plinket
-project's **Triage** state. The Linear API key lives only on the Pi. The app never
-needs a Linear account or key. Use a 64-bit Raspberry Pi OS with Docker Compose,
-or run Node.js 24 directly.
+The iPhone, iPad, Mac and Android apps send voluntary reports to
+`https://plinketreport.4z.nu/report`. This Node.js 24 service creates issues in
+a private GitHub inbox. It runs separately from the App Store Connect webhooks
+and TestFlight workers. TestFlight media stays in App Store Connect.
 
-## Setup
+## Configure the private inbox
 
-1. Copy this directory to the Pi and run `cp .env.example .env`.
-2. Create a Linear personal API key with issue read/create and file upload access
-   for team **4z**. Enter it in `.env` as `LINEAR_API_KEY`. Keep `.env` private
-   (`chmod 600 .env`); it is excluded from Git and the Docker build context.
-3. The example includes the current Plinket team, project and Triage UUIDs. Verify
-   them if the Linear workspace changes. No state or routing is supplied by clients.
-4. Run `docker compose up -d --build`. The published port binds to localhost only.
-5. Put your existing HTTPS reverse proxy in front of `127.0.0.1:8080`. For Caddy
-   running directly on the Pi, with your own domain and DNS pointing to the Pi:
+1. Restrict access to people authorized to read private reports. Keep the
+   repository private and enable Issues. Create the labels `app: Plinket` and
+   `feedback`. Never mirror raw feedback to a public repository.
+2. In the private repository, create a mutable prerelease tagged
+   `plinket-screenshots`. Leave it published as a prerelease so authorized
+   readers can download the attachments. Screenshots are removable release
+   assets and stay out of Git history.
+3. Create a dedicated fine-grained GitHub token limited to that repository.
+   Grant Issues read and write for reports and Contents read and write for
+   release assets. Configure `FEEDBACK_REPOSITORY` as `owner/repository`
+   and set `FEEDBACK_GITHUB_TOKEN` as a runtime secret. Never put this token
+   in an app, a build argument, an image, a URL or Git.
 
-   ```caddyfile
-   plinketreport.4z.nu {
-       reverse_proxy 127.0.0.1:8080 {
-           header_up X-Forwarded-For {remote_host}
-       }
-   }
-   ```
+## Run
 
-   Allow inbound HTTPS to Caddy; never expose port 8080 directly. The example
-   `.env` sets `TRUST_PROXY=true`, so the proxy **must overwrite**
-   `X-Forwarded-For` with the actual client address. With additional proxies or
-   tunnels, configure the trusted hop's verified client address instead. Set
-   `TRUST_PROXY=false` when running without a proxy. A proxy in another container
-   needs its own private network connection to this service.
-6. Check `curl --fail https://plinketreport.4z.nu/health`. This checks the HTTP
-   service only; it does not check the Linear credential or create a test issue.
-7. `PLINKET_FEEDBACK_URL` in `project.yml` already points to
-   `https://plinketreport.4z.nu/report`. If that address changes, update the setting
-   and run `xcodegen generate` before archiving. Or pass
-   `PLINKET_FEEDBACK_URL=https://…/report` to `xcodebuild`. An empty setting disables
-   Send with an explanatory message. Do not put any secret in this URL or the
-   app's build settings.
+Build the image from this directory. In Coolify, deploy one replica on the
+private service network, route HTTPS to container port 8080, and use
+`GET /health` for liveness. The relay checks the inbox at startup and again
+before sending each report. A failed privacy or permission check prevents
+delivery. Health checks do not submit reports or contact GitHub.
 
-Without Docker, set the environment variables from `.env` in your service
-manager and run `node server.mjs`. It binds to `127.0.0.1:8080` by default;
-`HOST` and `PORT` can override that. Use a service manager to restart it.
+For local Docker Compose, copy `.env.example` to `.env`, restrict it with
+`chmod 600 .env`, fill in the settings and run `docker compose up -d --build`.
+The port binds to loopback. For a direct Node.js installation use
+`node --env-file=.env server.mjs`, which defaults to `127.0.0.1:8080`.
+Use `TRUST_PROXY=true` only behind a trusted reverse proxy that supplies
+the client address as the final X-Forwarded-For entry. Otherwise disable it.
+
+Keep the endpoint stable for installed apps. The Apple setting is
+`PLINKET_FEEDBACK_URL` in `project.yml` and Android uses the same URL
+in `Report.kt`. No client supplies a destination, label or GitHub credential.
 
 ## Verify and operate
 
-Run `npm test` (or `node --test`) with Node.js 24. Tests use an in-process fake
-Linear API: they upload nothing and create no real issues. The service has no npm
-dependencies. `docker compose logs --tail 50 feedback` shows startup and generic
-submission failures. Reports, screenshots, IPs and credentials are never logged.
+Run `npm test` with Node.js 24. Tests use an in-process fake GitHub API.
+For an approved live check, submit a synthetic report with a non-sensitive
+JPEG. Verify the 201 receipt matches the report UUID and the issue has both
+labels. Confirm the linked image requires private access and that retrying
+the same report creates no duplicate.
 
-After deploying, submit one report from an app build with the real URL configured,
-including a screenshot. Verify its image and metadata in **Plinket → Triage** in
-Linear. This is the end-to-end check; local tests cannot verify your Linear key,
-permissions, DNS, TLS or reverse proxy.
+Report text is untrusted. Keep the leading report marker in each issue for
+retry detection, including after closure or a restart. Concurrent submissions
+with the same ID share one operation. Screenshot uploads are verified by
+size and digest before issue creation. If submission fails, a retry can reuse
+confirmed assets. A failed upload or abandoned draft may leave an orphan.
+Review orphaned files in the private prerelease. For a deletion request,
+remove all assets prefixed by the report UUID as well as the issue.
+Deleting the marker or issue allows a future retry to recreate the report.
+Keep a single replica to avoid concurrent writers.
 
-The endpoint is intentionally public, with no credential embedded in the app.
-It limits requests to 5 per client IP and 50 globally per 10 minutes, at most four
-concurrent submissions, 9 MiB of JSON, and three JPEG screenshots of 2 MiB each.
-Put stronger traffic controls at the reverse proxy if needed. Rate counters are
-in memory and reset on restart; run one instance. The relay accepts requests only
-on POST `/report` and does not enable browser CORS.
+The relay keeps no report files on disk. It logs generic submission errors
+without report text, screenshots, IP addresses or credentials. Rotate the
+token in Coolify and restart the service before revoking the old token.
+To pause intake, stop the relay service independently of the TestFlight worker.
 
-A stable, namespaced issue UUID makes a retry of the same report return success
-without creating another issue, including after restarting the Pi. Concurrent
-retries in one process share the same operation. An issue is created only after
-all screenshot uploads succeed. Failed uploads can leave unreferenced files in
-Linear; no report is marked successful unless issue creation is confirmed.
-Deleting an issue removes the deduplication record, so a later retry can recreate
-it. Editing a draft after a failed attempt starts a new report ID.
-
-No report data is persisted on the Pi. Linear stores the report and screenshots.
-To stop intake, run `docker compose stop feedback`. Rotate the API key in Linear
-and `.env`, then recreate the container with `docker compose up -d --force-recreate`.
+The public endpoint accepts only JSON reports, up to 9 MiB per request,
+with up to three JPEGs of 2 MiB each. It permits four concurrent submissions,
+five requests per client IP and 50 globally per ten minutes. Rate counters
+are in memory and reset on restart. Browser CORS is disabled.

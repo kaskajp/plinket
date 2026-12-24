@@ -3,7 +3,7 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Collects an explicit report and optional screenshots before sending it to Linear triage.
+/// Collects an explicit report and optional screenshots before sending it to the private feedback inbox.
 struct ReportProblemView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
@@ -146,7 +146,7 @@ struct ReportProblemView: View {
                 Text("Attach up to three screenshots. Images are resized before sending. Check them for private information.")
             }
             Section {
-                Text("Your summary, description, chosen screenshots, app version, operating system and language are sent to the developer’s Linear issue tracker. Music server addresses, passwords and listening history are not included automatically.")
+                Text("Your summary, description, chosen screenshots, app version, operating system and language are sent to the developer’s private GitHub inbox. Music server addresses, passwords and listening history are not included automatically.")
                     .font(.footnote)
                 Link("Privacy Policy", destination: AppInfo.privacyPolicyURL)
                 if AppInfo.feedbackURL == nil {

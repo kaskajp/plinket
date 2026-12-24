@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import test from 'node:test';
 import { createRelayServer } from './server.mjs';
-import { LinearRelay, issueID } from './linear.mjs';
+import { GitHubRelay } from './github.mjs';
 
 function report(overrides = {}) {
   return {
@@ -29,48 +29,61 @@ async function serverFixture(t, options = {}) {
   };
 }
 
-function linearFixture(options = {}) {
-  const operations = [];
-  const issues = new Set();
-  let failUpload = options.failUpload;
+function githubFixture() {
+  const repository = 'owner/inbox';
+  const repo = { full_name: repository, private: true, visibility: 'private', has_issues: true, archived: false, disabled: false };
+  const issues = [];
+  const release = { id: 8, tag_name: 'plinket-screenshots', draft: false, prerelease: true, assets: [] };
+  const uploads = [];
+  const state = { repo, issues, release, uploads, attempts: 0 };
   const fetcher = async (url, init) => {
-    if (String(url).startsWith('https://uploads.example/')) {
-      operations.push({ kind: 'put', init });
-      if (failUpload) { failUpload = false; return new Response('', { status: 503 }); }
-      return new Response('');
+    const { origin, pathname, searchParams } = new URL(url);
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.headers.Authorization, 'Bearer server-only-key');
+    const base = '/repos/' + repository;
+    if (origin === 'https://uploads.github.com') {
+      assert.equal(pathname, base + '/releases/8/assets');
+      assert.equal(init.headers['Content-Type'], 'image/jpeg');
+      uploads.push(init.body);
+      if (uploads.length === state.failUpload) return new Response(null, { status: 503 });
+      const asset = {
+        name: searchParams.get('name'), state: 'uploaded', size: init.body.length,
+        digest: 'sha256:' + createHash('sha256').update(init.body).digest('hex'),
+      };
+      release.assets.push(asset);
+      return Response.json(asset);
     }
-    const { query, variables } = JSON.parse(init.body);
-    assert.equal(init.headers.Authorization, 'server-only-key');
-    if (query.includes('FeedbackExists')) {
-      operations.push({ kind: 'exists', variables });
-      return Response.json({ data: { issues: { nodes: issues.has(variables.id)
-        ? [{ id: variables.id, project: { id: 'project' } }] : [] } } });
+    assert.equal(origin, 'https://api.github.com');
+    if (pathname === base) return Response.json(repo);
+    if (pathname === base + '/releases/tags/plinket-screenshots') return Response.json(release);
+    assert.equal(pathname, base + '/issues');
+    if (init.method === 'GET') {
+      assert.equal(searchParams.get('state'), 'all');
+      const count = Number(searchParams.get('per_page'));
+      const end = Number(searchParams.get('page')) * count;
+      return Response.json(issues.slice(end - count, end));
     }
-    if (query.includes('FeedbackUpload')) {
-      operations.push({ kind: 'upload', variables });
-      return Response.json({ data: { fileUpload: { success: true, uploadFile: {
-        uploadUrl: 'https://uploads.example/signed', assetUrl: 'https://assets.example/screenshot.jpg',
-        headers: [{ key: 'x-upload', value: 'required' }],
-      } } } });
-    }
-    operations.push({ kind: 'create', variables });
-    issues.add(variables.input.id);
-    if (options.loseResponse) throw new Error('Connection lost after mutation');
-    return Response.json({ data: { issueCreate: { success: true, issue: { id: variables.input.id } } } });
+    state.attempts++;
+    if (state.rejectIssue) return new Response(null, { status: 403 });
+    const issue = { number: issues.length + 1, ...JSON.parse(init.body) };
+    issues.push(issue);
+    if (state.loseResponse) throw new Error('Connection lost after write');
+    return Response.json(issue, { status: 201 });
   };
-  const config = { apiKey: 'server-only-key', teamID: 'team', projectID: 'project', triageStateID: 'triage', fetcher };
-  return { relay: new LinearRelay(config), config, operations, issues };
+  state.config = { repository, token: 'server-only-key', fetcher };
+  state.relay = new GitHubRelay(state.config);
+  return state;
 }
 
 test('accepts an app report and decodes its screenshot', async t => {
   const fixture = await serverFixture(t);
-  const input = report({ screenshots: [jpeg.toString('base64')], teamId: 'attacker-team', apiKey: 'attacker-key' });
+  const input = report({ screenshots: [jpeg.toString('base64')], repository: 'attacker/inbox', token: 'attacker-key' });
   const response = await fixture.send(input);
   assert.equal(response.status, 201);
   assert.deepEqual(await response.json(), { id: input.id });
   assert.deepEqual(fixture.reports[0].screenshots, [jpeg]);
-  assert.equal(fixture.reports[0].teamId, undefined);
-  assert.equal(fixture.reports[0].apiKey, undefined);
+  assert.equal(fixture.reports[0].repository, undefined);
+  assert.equal(fixture.reports[0].token, undefined);
 });
 
 test('accepts Android reports and preserves their platform', async t => {
@@ -80,12 +93,12 @@ test('accepts Android reports and preserves their platform', async t => {
   assert.equal(fixture.reports[0].platform, 'Android');
 });
 
-test('rejects malformed, empty, excessive and non-image payloads before calling Linear', async t => {
+test('rejects malformed, empty, excessive and non-image payloads before calling GitHub', async t => {
   const fixture = await serverFixture(t, { trustProxy: true });
   const cases = [null, report({ platform: 'Other' }), report({ title: '  ' }), report({ details: '' }), report({ title: 'x'.repeat(201) }),
     report({ screenshots: Array(4).fill(jpeg.toString('base64')) }),
     report({ screenshots: [Buffer.from('not an image').toString('base64')] }),
-    report({ screenshots: ['!!!!'] }), report({ id: 'other-issue' }), report({ screenshots: [{}] })];
+    report({ screenshots: ['!!!!'] }), report({ id: 'other-issue' }, report({ id: [randomUUID()] })), report({ screenshots: [{}] })];
   for (const [index, input] of cases.entries()) {
     const response = await fixture.send(input, { headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `test-${index}` } });
     assert.equal(response.status, 400);
@@ -126,57 +139,79 @@ test('upstream errors never acknowledge receipt or expose upstream details', asy
   assert.deepEqual(messages, ['Feedback submission failed']);
 });
 
-test('uploads screenshots before creating an issue in configured triage and project', async () => {
-  const fixture = linearFixture();
+test('private inbox receives the report and verified screenshot links with fixed labels', async () => {
+  const { relay, issues, uploads, release } = githubFixture();
+  const input = report({ screenshots: [jpeg], details: 'Line one\r\n![link](https://example.com)\n@someone', title: 'Private title' });
+  await relay.submit(input);
+  assert.deepEqual(uploads, [jpeg]);
+  const [issue] = issues;
+  assert.deepEqual(issue.labels, ['app: Plinket', 'feedback']);
+  assert.doesNotMatch(issue.title, /Private title/);
+  assert.match(issue.body, /    Private title\n    \n    Line one\n    !\[link\].*\n    @someone/);
+  assert.match(issue.body, /App: 1.1.0 \(2\)\n    OS: 27.2\n    Locale: en-US/);
+  assert.ok(issue.body.includes('https://github.com/owner/inbox/releases/download/plinket-screenshots/' + release.assets[0].name));
+});
+
+test('refuses public, renamed, disabled or archived inboxes before sending any report content', async () => {
+  for (const change of [{ private: false }, { visibility: 'public' }, { full_name: 'other/inbox' },
+    { archived: true }, { disabled: true }, { has_issues: false }]) {
+    const { repo, relay, uploads, issues } = githubFixture();
+    await relay.checkInbox();
+    Object.assign(repo, change);
+    await assert.rejects(relay.submit(report({ screenshots: [jpeg] })), /private/);
+    assert.deepEqual([uploads, issues], [[], []]);
+  }
+});
+
+test('failed second upload leaves no partial issue and a restart reuses the first screenshot', async () => {
+  const f = githubFixture();
+  f.failUpload = 2;
+  const input = report({ screenshots: [jpeg, jpeg] });
+  await assert.rejects(f.relay.submit(input), /503/);
+  assert.equal(f.issues.length, 0);
+  await new GitHubRelay(f.config).submit(input);
+  assert.equal(f.uploads.length, 3);
+  assert.equal(f.issues.length, 1);
+  assert.equal(f.release.assets.length, 2);
+});
+
+test('does not link unconfirmed screenshot data or acknowledge a failed issue', async () => {
+  const f = githubFixture();
+  f.rejectIssue = true;
   const input = report({ screenshots: [jpeg] });
-  await fixture.relay.submit(input);
-  assert.deepEqual(fixture.operations.map(op => op.kind), ['exists', 'upload', 'put', 'create']);
-  const put = fixture.operations.find(op => op.kind === 'put');
-  assert.equal(put.init.headers['x-upload'], 'required');
-  assert.deepEqual(put.init.body, jpeg);
-  const created = fixture.operations.find(op => op.kind === 'create').variables.input;
-  assert.equal(created.teamId, 'team');
-  assert.equal(created.projectId, 'project');
-  assert.equal(created.stateId, 'triage');
-  assert.match(created.id, /^[a-f0-9-]{14}4[a-f0-9-]+$/);
-  assert.match(created.description, /!\[Screenshot 1\]\(<https:\/\/assets.example\/screenshot.jpg>\)/);
-  assert.match(created.description, /Platform: iOS/);
-  assert.match(created.description, /App: 1.1.0 \(2\)/);
-  assert.match(created.description, /It stops after one song/);
+  await assert.rejects(f.relay.submit(input), /403/);
+  f.release.assets[0].digest = 'wrong';
+  f.rejectIssue = false;
+  await assert.rejects(f.relay.submit(input), /Screenshot not confirmed/);
+  assert.equal(f.issues.length, 0);
 });
 
-test('upload failure leaves no incomplete issue and allows retry', async () => {
-  const fixture = linearFixture({ failUpload: true });
-  const input = report({ screenshots: [jpeg] });
-  await assert.rejects(fixture.relay.submit(input), /upload failed/);
-  assert.equal(fixture.issues.size, 0);
-  await fixture.relay.submit(input);
-  assert.equal(fixture.issues.size, 1);
-});
-
-test('retries, concurrent submits and relay restarts do not create duplicate issues', async () => {
-  const fixture = linearFixture();
+test('concurrent retries and closed issues on subsequent pages do not create duplicates', async () => {
+  const f = githubFixture();
   const input = report();
-  await Promise.all([fixture.relay.submit(input), fixture.relay.submit(input)]);
-  await fixture.relay.submit(input);
-  await new LinearRelay(fixture.config).submit(input);
-  assert.equal(fixture.operations.filter(op => op.kind === 'create').length, 1);
-  assert.equal(fixture.issues.size, 1);
-  assert.equal(issueID(input.id), issueID(input.id.toUpperCase()));
+  await Promise.all([f.relay.submit(input), f.relay.submit(input)]);
+  f.issues[0].state = 'closed';
+  f.issues.unshift(...Array(100).fill({ body: 'Other feedback' }));
+  await new GitHubRelay(f.config).submit(input);
+  assert.equal(f.attempts, 1);
 });
 
-test('lost mutation response is reconciled with Linear before acknowledging success', async () => {
-  const fixture = linearFixture({ loseResponse: true });
+test('reconciles an issue after a lost response and ignores pull requests with the same marker', async () => {
+  const f = githubFixture();
   const input = report();
-  await fixture.relay.submit(input);
-  assert.equal(fixture.issues.size, 1);
-  assert.deepEqual(fixture.operations.map(op => op.kind), ['exists', 'create', 'exists']);
+  f.loseResponse = true;
+  f.issues.push({ pull_request: {}, body: `<!-- plinket-in-app:${input.id} -->` });
+  await f.relay.submit(input);
+  assert.equal(f.attempts, 1);
+  assert.equal(f.issues.length, 2);
 });
 
-test('GraphQL errors in an HTTP 200 response are failures', async () => {
-  const fixture = linearFixture();
-  const relay = new LinearRelay({ ...fixture.config, fetcher: async () => Response.json({ errors: [{ message: 'No permission' }] }) });
-  await assert.rejects(relay.submit(report()), /Linear rejected request/);
+test('does not create issues if the existing issue list is unavailable', async () => {
+  const f = githubFixture();
+  const relay = new GitHubRelay({ ...f.config, fetcher: (url, init) =>
+    url.includes('/issues?') ? Response.json({}) : f.config.fetcher(url, init) });
+  await assert.rejects(relay.submit(report()), /Invalid issue list/);
+  assert.equal(f.attempts, 0);
 });
 
 test('caps concurrent submissions instead of starting unbounded upstream work', async t => {

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { LinearRelay } from './linear.mjs';
+import { GitHubRelay } from './github.mjs';
 
 const maxBodyBytes = 9 * 1024 * 1024;
 const maxImageBytes = 2 * 1024 * 1024;
@@ -24,7 +24,7 @@ function text(value, maximum) {
 }
 
 export function validateReport(body) {
-  if (!body || typeof body !== 'object' || !uuidPattern.test(body.id)) throw new RequestError(400, 'Invalid report ID');
+  if (!body || typeof body !== 'object' || typeof body.id !== 'string' || !uuidPattern.test(body.id)) throw new RequestError(400, 'Invalid report ID');
   if (!Array.isArray(body.screenshots) || body.screenshots.length > 3) throw new RequestError(400, 'Too many screenshots');
   const screenshots = body.screenshots.map(encoded => {
     if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxImageBytes / 3) * 4
@@ -124,13 +124,11 @@ export function createRelayServer({ relay, trustProxy = false, now = Date.now, l
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const key of ['LINEAR_API_KEY', 'LINEAR_TEAM_ID', 'LINEAR_PROJECT_ID', 'LINEAR_TRIAGE_STATE_ID']) {
-    if (!process.env[key]) throw new Error(`Missing ${key}`);
-  }
-  const relay = new LinearRelay({
-    apiKey: process.env.LINEAR_API_KEY, teamID: process.env.LINEAR_TEAM_ID,
-    projectID: process.env.LINEAR_PROJECT_ID, triageStateID: process.env.LINEAR_TRIAGE_STATE_ID,
+  const relay = new GitHubRelay({
+    repository: process.env.FEEDBACK_REPOSITORY,
+    token: process.env.FEEDBACK_GITHUB_TOKEN,
   });
+  await relay.checkInbox();
   const server = createRelayServer({ relay, trustProxy: process.env.TRUST_PROXY === 'true' });
   server.listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '127.0.0.1', () => {
     console.log('Plinket feedback relay listening');
