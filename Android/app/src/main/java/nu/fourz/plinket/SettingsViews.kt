@@ -1,5 +1,10 @@
 package nu.fourz.plinket
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -15,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +59,31 @@ private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
+private fun PairingCode(code: String) {
+    val context = LocalContext.current
+    FlowRow(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(code, Modifier.align(Alignment.CenterVertically),
+            style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace)
+        FilledTonalButton(onClick = {
+            val clip = ClipData.newPlainText("Plinket pairing code", code)
+            clip.description.extras = PersistableBundle().apply {
+                // ClipDescription.EXTRA_IS_SENSITIVE is only exposed from API 33.
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+        }) {
+            Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Copy code")
+        }
+    }
+}
+
+@Composable
 internal fun Settings(session: Session) {
     val downloads = session.downloads
     var confirm by remember { mutableStateOf(false) }
@@ -70,11 +101,7 @@ internal fun Settings(session: Session) {
                 if (assistant.enabled) TextButton(assistant::disconnect) { Text("Disconnect") }
                 else TextButton(assistant::pair) { Text("Pair player") }
             })
-        assistant.code?.let { code ->
-            androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(code, style = MaterialTheme.typography.headlineSmall)
-            }
-        }
+        assistant.code?.let { PairingCode(it) }
         Status("Connect https://plinketmcp.4z.nu/mcp in ChatGPT. A paired assistant can search your library, read your queue and control playback through Plinket’s relay while the app is running. Keep pairing codes out of chat.")
         HorizontalDivider()
         GroupTitle("Downloads")

@@ -11,7 +11,7 @@ from mcp.server.auth.provider import (
     AccessToken, AuthorizationCode, AuthorizeError, OAuthClientInformationFull, OAuthToken,
     RefreshToken, RegistrationError, TokenError, construct_redirect_uri,
 )
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, RedirectResponse
 
 SCOPE = "plinket.playback"
 LIFETIME = 30 * 86400
@@ -108,13 +108,16 @@ Enter a code from each player, separated by spaces. Keep Plinket open. Never sha
 <label>Player codes<input type="password" name="codes" required autocomplete="off" maxlength="160"></label>
 <button name="choice" value="allow">Connect players</button>
 <button name="choice" value="cancel" formnovalidate>Cancel</button></form></html>""")
-            response.set_cookie("plinket_flow", csrf, httponly=True, secure=self.origin.startswith("https:"),
-                                samesite="strict", max_age=300)
+            # A no-referrer document makes browsers send Origin: null on form submissions.
+            response.headers["referrer-policy"] = "strict-origin"
+            response.set_cookie("plinket_consent", csrf, httponly=True, secure=self.origin.startswith("https:"),
+                                path=request.url.path, samesite="strict", max_age=300)
             return response
         form = await request.form()
-        if (request.headers.get("origin") != self.origin or request.cookies.get("plinket_flow") != csrf
+        if (request.headers.get("origin") != self.origin or request.cookies.get("plinket_consent") != csrf
                 or form.get("csrf") != csrf or not self.flows.pop(ticket, None)):
-            return Response(status_code=403)
+            return HTMLResponse("Couldn’t verify this tab. Start a new connection from ChatGPT "
+                                "and finish in the same browser with cookies enabled.", 403)
         args = {"state": params.state, "iss": self.origin + "/"}
         if form.get("choice") != "allow":
             return RedirectResponse(construct_redirect_uri(self.callback, error="access_denied", **args), 303)

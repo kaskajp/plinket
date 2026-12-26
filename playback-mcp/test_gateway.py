@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import os
 import re
 import secrets
 import socket
@@ -48,7 +49,7 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         await ws.send(json.dumps(dict(token=token or secrets.token_urlsafe(32), platform=platform, pair=not token if pair is None else pair)))
         return ws, json.loads(await asyncio.wait_for(ws.recv(), 3))
 
-    async def consent(self, codes):
+    async def begin_consent(self):
         client = (await self.http.post("/register", json=dict(redirect_uris=[CALLBACK],
             token_endpoint_auth_method="none", grant_types=["authorization_code", "refresh_token"]))).json()
         verifier = secrets.token_urlsafe(40)
@@ -56,7 +57,11 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         params = dict(client_id=client["client_id"], redirect_uri=CALLBACK, resource=self.resource)
         response = await self.http.get("/authorize", params=dict(params, response_type="code", scope=SCOPE,
             code_challenge=challenge, code_challenge_method="S256", state="return"))
-        page = await self.http.get(response.headers["location"])
+        return response.headers["location"], dict(params, grant_type="authorization_code", code_verifier=verifier)
+
+    async def consent(self, codes):
+        url, exchange = await self.begin_consent()
+        page = await self.http.get(url)
         csrf = re.search('name="csrf" value="([^"]+)"', page.text)[1]
         result = await self.http.post(page.url, headers={"origin": self.origin},
                                       data=dict(choice="allow", codes=codes, csrf=csrf))
@@ -67,7 +72,45 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         args = parse_qs(urlsplit(location).query)
         self.assertEqual(args["iss"], [self.origin + "/"])
         self.assertEqual(args["state"], ["return"])
-        return dict(params, code=args["code"][0], grant_type="authorization_code", code_verifier=verifier)
+        return dict(exchange, code=args["code"][0])
+
+    async def test_untrusted_or_missing_origin_cannot_redeem_a_valid_code(self):
+        _, info = await self.device()
+        url, _ = await self.begin_consent()
+        page = await self.http.get(url)
+        csrf = re.search('name="csrf" value="([^"]+)"', page.text)[1]
+        data = dict(choice="allow", codes=info["code"], csrf=csrf)
+        for headers in ({}, {"origin": "null"}, {"origin": "https://example.org"}):
+            rejected = await self.http.post(url, headers=headers, data=data)
+            self.assertEqual(rejected.status_code, 403)
+        approved = await self.http.post(url, headers={"origin": self.origin}, data=data)
+        self.assertEqual(approved.status_code, 303)
+
+    @unittest.skipUnless(os.getenv("PLINKET_TEST_CHROME"), "Requires Playwright and Google Chrome")
+    async def test_mobile_browser_can_submit_consent_with_another_tab_open(self):
+        from playwright.async_api import async_playwright
+
+        ws, info = await self.device("Android")
+        url, exchange = await self.begin_consent()
+        second_url, _ = await self.begin_consent()
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(channel="chrome")
+            context = await browser.new_context(is_mobile=True, has_touch=True)
+            # An earlier version set a site-wide cookie that may still exist during the update.
+            await context.add_cookies([dict(name="plinket_flow", value="old_tab", url=self.origin + "/")])
+            await context.route(CALLBACK + "**", lambda route: route.fulfill(status=200, body="Test callback"))
+            page = await context.new_page()
+            await page.goto(url)
+            other = await context.new_page()
+            await other.goto(second_url)
+            await page.get_by_label("Player codes").fill(info["code"])
+            await page.get_by_role("button", name="Connect players").click()
+            await page.wait_for_url(CALLBACK + "**")
+            code = parse_qs(urlsplit(page.url).query)["code"][0]
+            await browser.close()
+        grant = await self.http.post("/token", data=dict(exchange, code=code))
+        self.assertEqual(grant.status_code, 200)
+        self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 3))["type"], "connected")
 
     async def link(self, *devices):
         params = await self.consent(" ".join(code["code"] for _, code in devices))

@@ -68,9 +68,12 @@ python -m unittest -v
 PLINKET_ORIGIN=http://127.0.0.1:8765 PLINKET_DATABASE=:memory: python gateway.py
 ```
 
-The tests use loopback, simulated players and an MCP SDK client. They stop at
-the callback redirect and never contact ChatGPT. For live hosting, build the
-Dockerfile with this directory as its context. Tag the image
+The tests use loopback, simulated players and an MCP SDK client. With Google
+Chrome installed, run `pip install playwright` in the test environment and
+`PLINKET_TEST_CHROME=1 python -m unittest -v` to exercise the mobile consent
+form in Chrome. The tests intercept the callback without contacting ChatGPT.
+
+For live hosting, build the Dockerfile with this directory as its context. Tag the image
 `plinket-mcp:<commit>` on the Coolify host and substitute the commit for
 `PLINKET_IMAGE_TAG` in the Compose template. Keep the existing named volume on
 updates. Use one worker and one instance because player sockets and pending

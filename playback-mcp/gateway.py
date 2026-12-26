@@ -135,7 +135,7 @@ class Boundary:
             if message["type"] == "http.response.start":
                 response = MutableHeaders(scope=message)
                 response["cache-control"] = "no-store"
-                response["referrer-policy"] = "no-referrer"
+                response.setdefault("referrer-policy", "no-referrer")
                 response["content-security-policy"] = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
                 if path == "/authorize" and response.get("location", "").startswith(self.auth.callback + "?"):
                     response["location"] = construct_redirect_uri(response["location"], iss=self.discovery["issuer"])
