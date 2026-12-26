@@ -78,6 +78,7 @@ internal class MusicModel(private val app: Plinket) {
             current.load()
             app.audio.attach(current)
             session = current
+            current.assistant.restore()
             current.downloads.foreground(foreground)
             current.refresh()
         } catch (e: IOException) {
@@ -120,6 +121,7 @@ internal class Session(val app: Plinket, login: Login) {
     val client = Subsonic(app.http, serverUrl(login.address), login.user, login.password)
     private val home = File(app.noBackupFilesDir, login.key)
     val cache = File(home, "library")
+    val assistant = AssistantConnection(this, ProtectedFile(File(home, "assistant"), "PlinketAssistant"))
     private val catalogFile = File(cache, "catalog.json")
     val downloads = Downloads(this, File(home, "downloads"))
     val images = ImageLoader.Builder(app).okHttpClient(app.http).respectCacheHeaders(false)
@@ -245,6 +247,7 @@ internal class Session(val app: Plinket, login: Login) {
     }
 
     fun close() {
+        assistant.disconnect()
         downloads.close()
         images.shutdown()
         scope.cancel()

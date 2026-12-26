@@ -22,6 +22,12 @@ Tests for the logic package:
 swift test --package-path Packages/PlinketKit
 ```
 
+## Assistant playback
+
+In a build with **Settings → Assistants**, pair a Mac, iPhone, iPad or Android
+player with ChatGPT to search music, manage the queue and control playback.
+See the [pairing instructions and privacy details](playback-mcp/README.md).
+
 ## Offline listening
 Download an album from its track list or a song from its context menu. Completed
 downloads appear in **Downloads** and play from local storage, including after a

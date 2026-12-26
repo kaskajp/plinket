@@ -63,6 +63,20 @@ internal fun Settings(session: Session) {
         ListItem({ Text(session.client.user) }, supportingContent = { Text(session.client.base.toString()) },
             trailingContent = { TextButton(session.app.music::signOut) { Text("Sign out") } })
         HorizontalDivider()
+        GroupTitle("Assistants")
+        val assistant = session.assistant
+        ListItem({ Text("ChatGPT") }, supportingContent = { Text(assistant.status) },
+            trailingContent = {
+                if (assistant.enabled) TextButton(assistant::disconnect) { Text("Disconnect") }
+                else TextButton(assistant::pair) { Text("Pair player") }
+            })
+        assistant.code?.let { code ->
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(code, style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        Status("Connect https://plinketmcp.4z.nu/mcp in ChatGPT. A paired assistant can search your library, read your queue and control playback through Plinket’s relay while the app is running. Keep pairing codes out of chat.")
+        HorizontalDivider()
         GroupTitle("Downloads")
         Toggle("Enable downloads", downloads.enabled, downloads::enable)
         ListItem({ Text("Download format") }, trailingContent = {

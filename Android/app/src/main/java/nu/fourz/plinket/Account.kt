@@ -25,8 +25,14 @@ internal class Login(val address: String, val user: String, val password: String
 }
 
 internal class Account(context: Context) {
-    private val session = AtomicFile(File(context.noBackupFilesDir, "account"))
-    private val alias = "PlinketAccount"
+    private val file = ProtectedFile(File(context.noBackupFilesDir, "account"), "PlinketAccount")
+    fun save(login: Login) = file.save(Json.encodeToString(login))
+    fun read(): Login? = file.read()?.let { Json.decodeFromString<Login>(it) }
+    fun clear() = file.clear()
+}
+
+internal class ProtectedFile(path: File, private val alias: String) {
+    private val session = AtomicFile(path)
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -37,19 +43,19 @@ internal class Account(context: Context) {
         return generator.generateKey()
     }
 
-    fun save(login: Login) {
+    fun save(value: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        session.writeBytes(cipher.iv + cipher.doFinal(Json.encodeToString(login).toByteArray()))
+        session.writeBytes(cipher.iv + cipher.doFinal(value.toByteArray()))
     }
 
-    fun read(): Login? {
+    fun read(): String? {
         if (!session.baseFile.exists()) return null
         val bytes = session.readFully()
         if (bytes.size < 28) throw IOException("Incomplete login")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-        return Json.decodeFromString(String(cipher.doFinal(bytes, 12, bytes.size - 12)))
+        return String(cipher.doFinal(bytes, 12, bytes.size - 12))
     }
 
     fun clear() = session.delete()

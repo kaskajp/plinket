@@ -5,6 +5,9 @@ import Observation
 import OSLog
 import Playback
 import Subsonic
+#if os(iOS)
+import UIKit
+#endif
 
 /// Everything that exists only while signed in to a server.
 @MainActor
@@ -19,6 +22,7 @@ struct SignedInSession: Identifiable {
     let scrobbler: Scrobbler
     let queueStore: QueueStore
     let nowPlaying: NowPlayingBridge
+    let assistant: AssistantConnection
     /// Restores local state without waiting for the server.
     let restoration: Task<Void, Never>
     /// Restores the saved queue and cached library, then revalidates the library. Starts with the session, so it
@@ -51,6 +55,15 @@ struct SignedInSession: Identifiable {
             await library.loadCachedSnapshots()
         }
         self.restoration = restoration
+        #if os(macOS)
+        let platform = "Mac"
+        #else
+        let platform = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #endif
+        assistant = AssistantConnection(
+            endpoint: URL(string: "wss://plinketmcp.4z.nu/player")!, platform: platform,
+            client: client, player: player, restoration: restoration
+        )
         startup = Task {
             await restoration.value
             guard !Task.isCancelled else { return }
@@ -63,6 +76,7 @@ struct SignedInSession: Identifiable {
 
     /// Stops playback and clears session caches; offline downloads stay scoped to this account.
     func tearDown() async {
+        assistant.disconnect()
         restoration.cancel()
         startup.cancel()
         await restoration.value

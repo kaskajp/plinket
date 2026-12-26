@@ -8,6 +8,9 @@ The public website changelog is generated from published [GitHub release notes](
 
 ## [Unreleased]
 
+### Added
+- Pair a player with ChatGPT in Settings → Assistants to find music, queue songs, albums and playlists, and control playback.
+
 ### Changed
 - Report problems directly in the app on iPhone, iPad and Mac, with optional screenshots sent to the developer’s private GitHub inbox.
 - Read What’s New natively and offline on iPhone and iPad, including unpublished notes shipped with the build being tested.

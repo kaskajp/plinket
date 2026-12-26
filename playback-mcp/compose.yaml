@@ -1,0 +1,26 @@
+services:
+  playback:
+    image: plinket-mcp:${PLINKET_IMAGE_TAG:?Use the verified commit tag}
+    restart: unless-stopped
+    read_only: true
+    user: "10003:10003"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - player-state:/state
+    environment:
+      PLINKET_ORIGIN: https://plinketmcp.4z.nu
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.plinket-mcp.rule=Host(`plinketmcp.4z.nu`)"
+      - "traefik.http.routers.plinket-mcp.entrypoints=https"
+      - "traefik.http.routers.plinket-mcp.tls=true"
+      - "traefik.http.routers.plinket-mcp.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.plinket-mcp.observability.accesslogs=false"
+      - "traefik.http.routers.plinket-mcp.service=plinket-mcp"
+      - "traefik.http.routers.plinket-mcp.middlewares=plinket-mcp-rate"
+      - "traefik.http.middlewares.plinket-mcp-rate.ratelimit.average=8"
+      - "traefik.http.middlewares.plinket-mcp-rate.ratelimit.burst=40"
+      - "traefik.http.services.plinket-mcp.loadbalancer.server.port=8765"
+volumes:
+  player-state:

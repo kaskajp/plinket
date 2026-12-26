@@ -1,5 +1,9 @@
 # Plinket for Android
 
+## Unreleased
+
+- Pair a player with ChatGPT in Settings → Assistants to find music, queue songs, albums and playlists, and control playback.
+
 ## 0.2.0
 
 - Browse artists, playlists, favorites and downloads, or search across your server.

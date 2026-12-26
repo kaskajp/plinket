@@ -14,6 +14,25 @@ struct SettingsView: View {
                 if let downloads = appModel.session?.downloads {
                     DownloadSettingsSections(downloads: downloads)
                 }
+                if let assistant = appModel.session?.assistant {
+                    Section {
+                        LabeledContent("ChatGPT", value: assistant.status)
+                        if let code = assistant.code {
+                            Text(code)
+                                .font(.title2.monospaced())
+                                .textSelection(.enabled)
+                        }
+                        if assistant.enabled {
+                            Button("Disconnect", role: .destructive) { assistant.disconnect() }
+                        } else {
+                            Button("Pair player") { assistant.pair() }
+                        }
+                    } header: {
+                        Text("Assistants")
+                    } footer: {
+                        Text("Connect https://plinketmcp.4z.nu/mcp in ChatGPT. A paired assistant can search your library, read your queue and control playback through Plinket’s relay while the app is running. Keep pairing codes out of chat.")
+                    }
+                }
                 Section {
                     Button("Sign Out", role: .destructive) {
                         Task { await appModel.signOut() }
