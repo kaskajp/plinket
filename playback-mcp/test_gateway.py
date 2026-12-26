@@ -182,6 +182,57 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.app.auth.load_access_token(new["access_token"]))
         await asyncio.wait_for(device[0].wait_closed(), 2)
 
+    async def test_player_can_resume_pairing_before_consent(self):
+        token = secrets.token_urlsafe(32)
+        ws, info = await self.device("Android", token, True)
+        await ws.close()
+        resumed = await self.device("Android", token)
+        self.assertEqual(resumed[1], info)
+        await self.link(resumed)
+
+    async def test_offline_player_can_finish_exchange_once_and_reconnect(self):
+        token = secrets.token_urlsafe(32)
+        ws, info = await self.device("Android", token, True)
+        params = await self.consent(info["code"])
+        await ws.close()
+        response = await self.http.post("/token", data=params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((await self.http.post("/token", data=params)).status_code, 400)
+        self.assertEqual((await self.consent(info["code"])).status_code, 403)
+        _, hello = await self.device("Android", token)
+        self.assertEqual(hello["type"], "connected")
+
+    async def test_consent_while_offline_can_finish_on_a_replacement_socket(self):
+        token = secrets.token_urlsafe(32)
+        ws, info = await self.device("Android", token, True)
+        await ws.close()
+        params = await self.consent(info["code"])
+        resumed = await self.stack.enter_async_context(connect(self.ws, proxy=None))
+        await resumed.send(json.dumps(dict(token=token, platform="Android", pair=False)))
+        self.assertEqual((await self.consent(info["code"])).status_code, 403)
+        self.assertEqual((await self.http.post("/token", data=params)).status_code, 200)
+        self.assertEqual(json.loads(await asyncio.wait_for(resumed.recv(), 3))["type"], "connected")
+
+    async def test_reconnect_cannot_extend_a_pending_pairing(self):
+        token = secrets.token_urlsafe(32)
+        ws, info = await self.device("iPhone", token, True)
+        await ws.close()
+        pending = next(iter(self.app.auth.players.pairings.values()))
+        pending.deadline = 0
+        _, hello = await self.device("iPhone", token)
+        self.assertEqual(hello["type"], "revoked")
+        self.assertEqual((await self.consent(info["code"])).status_code, 403)
+
+    async def test_explicit_disconnect_cancels_consent_before_exchange(self):
+        token = secrets.token_urlsafe(32)
+        ws, info = await self.device("iPhone", token, True)
+        params = await self.consent(info["code"])
+        await ws.send('{"type":"disconnect"}')
+        await asyncio.wait_for(ws.wait_closed(), 2)
+        self.assertEqual((await self.http.post("/token", data=params)).status_code, 400)
+        _, hello = await self.device("iPhone", token)
+        self.assertEqual(hello["type"], "revoked")
+
     async def test_disconnect_cancels_pending_command_without_replay_on_reconnect(self):
         token = secrets.token_urlsafe(32)
         device = await self.device(token=token, pair=True)

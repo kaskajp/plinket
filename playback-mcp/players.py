@@ -1,6 +1,7 @@
 """One live socket per player. No queue of commands survives a disconnect."""
 
 import asyncio
+import json
 import re
 import secrets
 import time
@@ -15,6 +16,17 @@ from authorization import digest
 
 PAIR_SECONDS = 300
 COMMAND_SECONDS = 18
+MAX_PLAYERS = 512
+
+
+@dataclass
+class Pairing:
+    key: bytes
+    platform: str
+    code: str | None = field(default_factory=lambda: secrets.token_hex(6).upper())
+    ready: asyncio.Event = field(default_factory=asyncio.Event)
+    deadline: float = field(default_factory=lambda: time.monotonic() + PAIR_SECONDS)
+    expiry: asyncio.TimerHandle = field(init=False)
 
 
 @dataclass
@@ -22,36 +34,58 @@ class Player:
     socket: WebSocket
     key: bytes
     platform: str
-    ready: asyncio.Event = field(default_factory=asyncio.Event)
-    deadline: float = field(default_factory=lambda: time.monotonic() + PAIR_SECONDS)
     pending: tuple | None = None
     connected: bool = False
 
     def stop(self):
         if self.pending and not self.pending[1].done():
             self.pending[1].set_exception(ConnectionError())
-        self.ready.set()
 
 
 class Players:
     def __init__(self):
         self.live = {}
-        self.codes = {}
+        self.pairings = {}
+
+    def forget(self, pairing):
+        if self.pairings.get(pairing.key) is pairing:
+            self.pairings.pop(pairing.key)
+            pairing.expiry.cancel()
+            pairing.ready.set()
+
+    def pending_pairing(self, player, pair):
+        pending = self.pairings.get(player.key)
+        if pending and pending.deadline <= time.monotonic():
+            self.forget(pending)
+            pending = None
+        if pending:
+            return pending if pending.platform == player.platform else None
+        if not pair or len(self.pairings) >= MAX_PLAYERS:
+            return None
+        pending = Pairing(player.key, player.platform)
+        self.pairings[player.key] = pending
+        pending.expiry = asyncio.get_running_loop().call_later(PAIR_SECONDS, self.forget, pending)
+        return pending
 
     def claim(self, codes):
         if not 1 <= len(codes) <= 8 or len(set(codes)) != len(codes):
             return None
-        if any(c not in self.codes or self.codes[c].deadline <= time.monotonic() for c in codes):
+        available = {p.code: p for p in self.pairings.values() if p.code and p.deadline > time.monotonic()}
+        if any(c not in available for c in codes):
             return None
-        return [self.codes.pop(c) for c in codes]
+        selected = [available[c] for c in codes]
+        for pairing in selected:
+            pairing.code = None
+        return selected
 
-    def bind(self, owner, players):
-        if any(self.live.get(p.key) is not p or p.deadline <= time.monotonic() for p in players):
+    def bind(self, owner, pairings):
+        if any(self.pairings.get(p.key) is not p or p.deadline <= time.monotonic() for p in pairings):
             raise TokenError("invalid_grant")
-        for player in players:
+        for pairing in pairings:
             self.db.execute("INSERT INTO devices VALUES(?,?,?,?)",
-                            (player.key, secrets.token_hex(8), player.platform, owner))
-            player.ready.set()
+                            (pairing.key, secrets.token_hex(8), pairing.platform, owner))
+        for pairing in pairings:
+            self.forget(pairing)
 
     def owner(self, key):
         row = self.db.execute("""SELECT owner FROM devices JOIN grants ON grants.id=devices.owner
@@ -60,12 +94,12 @@ class Players:
 
     def disconnect_revoked(self):
         for player in list(self.live.values()):
-            if player.ready.is_set() and not self.owner(player.key):
+            if player.connected and not self.owner(player.key):
                 player.stop()
                 asyncio.create_task(player.socket.close(4003))
 
     async def connect(self, socket):
-        if "origin" in socket.headers or socket.query_params or len(self.live) >= 512:
+        if "origin" in socket.headers or socket.query_params or len(self.live) >= MAX_PLAYERS:
             return await socket.close()
         await socket.accept()
         try:
@@ -81,35 +115,54 @@ class Players:
         except (ValueError, KeyError, TimeoutError):
             await socket.close(1008)
 
+    def disconnect(self, key):
+        if key in self.pairings:
+            self.forget(self.pairings[key])
+        with self.db:
+            self.db.execute("DELETE FROM devices WHERE key=?", (key,))
+            self.db.execute("DELETE FROM grants WHERE id NOT IN (SELECT owner FROM devices)")
+
+    async def wait_for_pairing(self, player, pairing):
+        socket = player.socket
+        if pairing.code:
+            await socket.send_json({"type": "code", "code": pairing.code})
+        async with asyncio.TaskGroup() as tasks:
+            waiting = tasks.create_task(pairing.ready.wait())
+            incoming = tasks.create_task(socket.receive())
+            done, pending = await asyncio.wait((waiting, incoming), return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+        if incoming in done:
+            frame = incoming.result()
+            if frame["type"] == "websocket.disconnect":
+                return False
+            if json.loads(frame.get("text") or "null") == {"type": "disconnect"}:
+                self.disconnect(player.key)
+                await socket.close()
+            else:
+                await socket.close(1008)
+            return False
+        if not self.owner(player.key):
+            await socket.send_json({"type": "revoked"})
+            await socket.close(4003)
+            return False
+        return True
+
     async def serve(self, player, pair):
         socket, key = player.socket, player.key
-        owner = self.owner(key)
-        if not owner and not pair:
-            await socket.send_json({"type": "revoked"})
-            return await socket.close(4003)
         previous = self.live.get(key)
         self.live[key] = player
-        code = None
         try:
             if previous:
                 previous.stop()
                 await previous.socket.close(4001)
-            if not owner:
-                code = secrets.token_hex(6).upper()
-                self.codes[code] = player
-                await socket.send_json({"type": "code", "code": code})
-                async with asyncio.TaskGroup() as tasks:
-                    waiting = tasks.create_task(player.ready.wait())
-                    incoming = tasks.create_task(socket.receive())
-                    done, pending = await asyncio.wait((waiting, incoming), timeout=PAIR_SECONDS,
-                                                       return_when=asyncio.FIRST_COMPLETED)
-                    for task in pending:
-                        task.cancel()
-                if incoming in done or waiting not in done:
-                    if incoming not in done or incoming.result()["type"] != "websocket.disconnect":
-                        await socket.close(1008)
+            if not self.owner(key):
+                pairing = self.pending_pairing(player, pair)
+                if not pairing:
+                    await socket.send_json({"type": "revoked"})
+                    return await socket.close(4003)
+                if not await self.wait_for_pairing(player, pairing):
                     return
-            player.ready.set()
             if self.live.get(key) is not player or not self.owner(key):
                 return
             tag = self.db.execute("SELECT id FROM devices WHERE key=?", (key,)).fetchone()[0][-4:]
@@ -129,16 +182,13 @@ class Players:
                 if not self.owner(key):
                     return await socket.close(4003)
                 if message.get("type") == "disconnect":
-                    with self.db:
-                        self.db.execute("DELETE FROM devices WHERE key=?", (key,))
-                        self.db.execute("DELETE FROM grants WHERE id NOT IN (SELECT owner FROM devices)")
+                    self.disconnect(key)
                     return await socket.close()
                 if player.pending:
                     expected, result = player.pending
                     if message.get("id") == expected and not result.done():
                         result.set_result(message)
         finally:
-            self.codes.pop(code, None)
             if self.live.get(key) is player:
                 self.live.pop(key)
             player.stop()

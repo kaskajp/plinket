@@ -16,7 +16,7 @@ internal class AssistantConnection(private val session: Session, private val sto
     private val http = session.app.http.newBuilder().pingInterval(25, TimeUnit.SECONDS).build()
     private var worker: Job? = null
     private var socket: WebSocket? = null
-    private var paired = false
+    private var hasCredential = false
     var code by mutableStateOf<String?>(null)
         private set
     var enabled by mutableStateOf(false)
@@ -44,13 +44,13 @@ internal class AssistantConnection(private val session: Session, private val sto
         store.clear()
         code = null
         enabled = false
-        paired = false
+        hasCredential = false
         status = "Not connected"
     }
 
     private fun start(token: String, saved: Boolean) {
         enabled = true
-        paired = saved
+        hasCredential = saved
         status = "Connecting…"
         worker = session.scope.launch {
             var backoff = 1000L
@@ -60,12 +60,13 @@ internal class AssistantConnection(private val session: Session, private val sto
                 catch (_: GeneralSecurityException) { status = "Couldn’t protect this connection." }
                 catch (_: SerializationException) { status = "Unexpected relay response." }
                 ensureActive()
-                if (!paired) {
+                if (!hasCredential) {
                     disconnect()
                     status = "Connection ended. Pair again to reconnect."
                     return@launch
                 }
                 if (status.startsWith("Connected")) backoff = 1000L
+                code = null
                 status = "Reconnecting…"
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(60_000L)
@@ -77,7 +78,7 @@ internal class AssistantConnection(private val session: Session, private val sto
         val hello = buildJsonObject {
             put("platform", "Android")
             put("token", token)
-            put("pair", !paired)
+            put("pair", !hasCredential)
         }.toString()
         val player = AssistantPlayer(session.audio, session.client)
         var connected = false
@@ -101,12 +102,14 @@ internal class AssistantConnection(private val session: Session, private val sto
             val message = Json.decodeFromString<PlayerMessage>(text)
             when (message.type) {
                 "code" -> {
+                    if (connected) throw IOException("Already connected")
+                    if (!hasCredential) store.save(token)
+                    hasCredential = true
                     code = message.code
                     status = "Enter this code on the Plinket consent page within five minutes."
                 }
                 "connected" -> {
-                    if (!paired) store.save(token)
-                    paired = true
+                    if (!hasCredential) throw IOException("Missing player credential")
                     connected = true
                     code = null
                     status = "Connected · Android " + message.tag.orEmpty()

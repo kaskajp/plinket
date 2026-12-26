@@ -13,7 +13,8 @@ wake an app or start one that was quit.
 2. On each player, open **Settings → Assistants → Pair player**. On the Plinket
    consent page at `https://plinketmcp.4z.nu`, enter the one-time codes separated
    by spaces. You can connect up to eight players at once. Codes expire in five
-   minutes. Keep Plinket open. Never put a code or your music server password in chat.
+   minutes. If switching to the browser suspends Plinket, reopen it after
+   confirming. Never put a code or your music server password in chat.
 3. Check that the player shows **Connected** and its four-character identifier.
    Enable Plinket for your assistant if it is available in its plugin list.
 4. Try “Find songs by Lumen Harbor on my iPad”, “Play the second one”, “Queue
@@ -37,9 +38,11 @@ and are pruned on new authorizations.
 
 The app talks directly to its music server. Its address, login, signed stream
 URLs, cover art and audio are excluded from tool responses. A device credential
-is saved in Keychain on Apple or protected by Android Keystore. Disconnecting
-offline forgets the local credential immediately. The old player may remain
-listed as offline until the grant expires or is revoked.
+is saved in Keychain on Apple or protected by Android Keystore before the
+code is displayed. The same credential can resume a pending pairing within
+its original five minutes. Commands require a connected, authorized player.
+Disconnecting offline forgets the local credential immediately. The old
+player may remain listed as offline until the grant expires or is revoked.
 
 ## Tool behavior
 
