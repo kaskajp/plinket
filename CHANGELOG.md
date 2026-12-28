@@ -12,9 +12,19 @@ The public website changelog is generated from published [GitHub release notes](
 - Pair a player with ChatGPT in Settings → Assistants to find music, queue songs, albums and playlists, and control playback.
 
 ### Changed
-- Report problems directly in the app on iPhone, iPad and Mac, with optional screenshots sent to the developer’s private GitHub inbox.
-- Read What’s New natively and offline on iPhone and iPad, including unpublished notes shipped with the build being tested.
-- Bring the app name closer to the logo on the launch and startup screens.
+- The problem report form now explains that reports and optional screenshots go to the developer’s private GitHub inbox.
+
+### Fixed
+- If a stream stalls, Plinket tries to resume from where you left off.
+- Skipping to the next track reuses audio that Plinket has already loaded.
+- The playback clock in CarPlay and Now Playing pauses while audio is buffering.
+
+## [1.1.0 (3)] - 2026-12-14
+
+### Changed
+- Report a problem from About Plinket on iPhone, iPad and Mac. You can attach up to three screenshots.
+- Read What’s New offline in About Plinket on iPhone and iPad.
+- The app name now sits closer to the logo at startup.
 
 ## [1.1.0 (2)] - 2026-11-14
 
@@ -52,6 +62,7 @@ First version of Plinket, an album-first client for Navidrome and other Subsonic
 - About screens with links to the website and privacy policy.
 - App icon and purple accent color.
 
-[Unreleased]: https://github.com/kaskajp/plinket/compare/v1.1.0-build.2...HEAD
+[Unreleased]: https://github.com/kaskajp/plinket/compare/a8b3fb7...HEAD
+[1.1.0 (3)]: https://apps.apple.com/app/plinket/id6824531141
 [1.1.0 (2)]: https://github.com/kaskajp/plinket/compare/v1.0.0-build.1...v1.1.0-build.2
 [1.0.0 (1)]: https://github.com/kaskajp/plinket/releases/tag/v1.0.0-build.1
