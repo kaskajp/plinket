@@ -86,7 +86,7 @@ public final class NowPlayingBridge {
     private func needsPublishing(_ state: PlayerState) -> Bool {
         guard let published else { return true }
         guard state.isSameTimeline(as: published.state) else { return true }
-        let elapsedSincePublishing = state.isPlaying ? published.publishedAt.duration(to: .now).timeInterval : 0
+        let elapsedSincePublishing = state.isAdvancing ? published.publishedAt.duration(to: .now).timeInterval : 0
         let expectedPosition = published.state.position + elapsedSincePublishing
         return abs(expectedPosition - state.position) > Self.elapsedTimeTolerance
     }
@@ -105,7 +105,7 @@ public final class NowPlayingBridge {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.title,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: state.position,
-            MPNowPlayingInfoPropertyPlaybackRate: state.isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: state.isAdvancing ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
@@ -114,7 +114,7 @@ public final class NowPlayingBridge {
         info[MPMediaItemPropertyPlaybackDuration] = state.duration
         info[MPMediaItemPropertyArtwork] = artwork
         infoCenter.nowPlayingInfo = info
-        infoCenter.playbackState = state.isPlaying ? .playing : .paused
+        infoCenter.playbackState = state.isAdvancing ? .playing : .paused
     }
 
     /// CarPlay's shuffle and repeat buttons draw their state from these.
@@ -204,10 +204,11 @@ public final class NowPlayingBridge {
 }
 
 /// The parts of the player shown in Now Playing.
-private struct PlayerState: Sendable, Equatable {
+struct PlayerState: Sendable, Equatable {
     let entryID: UUID?
     let song: Song?
     let isPlaying: Bool
+    let isAdvancing: Bool
     let position: TimeInterval
     let duration: TimeInterval?
     let isShuffled: Bool
@@ -218,6 +219,7 @@ private struct PlayerState: Sendable, Equatable {
         entryID = player.queue.currentEntry?.id
         song = player.currentSong
         isPlaying = player.isPlaying
+        isAdvancing = player.isPlaying && !player.isBuffering
         position = player.position
         duration = player.duration
         isShuffled = player.isShuffled
@@ -226,7 +228,8 @@ private struct PlayerState: Sendable, Equatable {
 
     /// Equal apart from position, so the system's own extrapolation still holds.
     func isSameTimeline(as other: PlayerState) -> Bool {
-        entryID == other.entryID && song == other.song && isPlaying == other.isPlaying && duration == other.duration
+        entryID == other.entryID && song == other.song && isPlaying == other.isPlaying
+            && isAdvancing == other.isAdvancing && duration == other.duration
     }
 }
 

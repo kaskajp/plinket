@@ -29,8 +29,10 @@ public final class PlayerController {
     @ObservationIgnored private let localURL: @MainActor (Song) -> URL?
     @ObservationIgnored private let scrobbler: Scrobbler?
     @ObservationIgnored private let queueStore: QueueStore?
-    @ObservationIgnored private var loadedEntryID: UUID?
-    @ObservationIgnored private var preloadedEntryID: UUID?
+    @ObservationIgnored private var loadedItem: PlaybackItem?
+    @ObservationIgnored private var preloadedItem: PlaybackItem?
+    @ObservationIgnored private var streamWatch: Task<Void, Never>?
+    @ObservationIgnored private var retryPosition: TimeInterval?
     @ObservationIgnored private var needsStartReport = false
     @ObservationIgnored private var hasLoadFailure = false
     @ObservationIgnored private var consecutiveFailures = 0
@@ -107,8 +109,9 @@ public final class PlayerController {
         isBuffering = false
         isPlaying = false
         engine.stop()
-        loadedEntryID = nil
-        preloadedEntryID = nil
+        cancelStreamWatch()
+        loadedItem = nil
+        preloadedItem = nil
     }
 
     // MARK: - Transport
@@ -121,10 +124,12 @@ public final class PlayerController {
         }
         isPlaying = true
         engine.play()
+        if streamWatch == nil { watchStream() }
         reportStartIfNeeded()
     }
 
     public func pause() {
+        cancelStreamWatch()
         isPlaying = false
         isBuffering = false
         engine.pause()
@@ -157,6 +162,7 @@ public final class PlayerController {
         guard queue.currentEntry != nil else { return }
         position = min(max(newPosition, 0), duration ?? .greatestFiniteMagnitude)
         engine.seek(to: position)
+        watchStream()
         saveState()
     }
 
@@ -219,6 +225,8 @@ public final class PlayerController {
     }
 
     private func startCurrentEntry(at startPosition: TimeInterval, playing shouldPlay: Bool) {
+        cancelStreamWatch()
+        retryPosition = nil
         error = nil
         consecutiveFailures = 0
         hasLoadFailure = false
@@ -231,10 +239,11 @@ public final class PlayerController {
             return
         }
         let nextEntry = queue.peekNextEntry()
-        loadedEntryID = entry.id
-        preloadedEntryID = nextEntry?.id
+        let item = playbackItem(for: entry)
+        loadedItem = item
+        preloadedItem = nextEntry.map(playbackItem(for:))
         isPlaying = shouldPlay
-        engine.load(playbackItem(for: entry), startingAt: startPosition, next: nextEntry.map(playbackItem(for:)))
+        engine.load(item, startingAt: startPosition, next: preloadedItem)
         needsStartReport = true
         if shouldPlay {
             play()
@@ -252,9 +261,9 @@ public final class PlayerController {
 
     private func preloadNextEntry() {
         let nextEntry = queue.peekNextEntry()
-        guard nextEntry?.id != preloadedEntryID else { return }
-        engine.preload(next: nextEntry.map(playbackItem(for:)))
-        preloadedEntryID = nextEntry?.id
+        guard nextEntry?.id != preloadedItem?.id else { return }
+        preloadedItem = nextEntry.map(playbackItem(for:))
+        engine.preload(next: preloadedItem)
     }
 
     private func playbackItem(for entry: PlayQueue<Song>.Entry) -> PlaybackItem {
@@ -274,12 +283,54 @@ public final class PlayerController {
         queueStore?.save(SavedPlayback(queue: queue, position: position))
     }
 
+    private func cancelStreamWatch() {
+        streamWatch?.cancel()
+        streamWatch = nil
+    }
+
+    private func watchStream() {
+        cancelStreamWatch()
+        guard isPlaying, loadedItem?.url.isFileURL == false else { return }
+        streamWatch = Task { [weak self, position] in
+            var previous = position
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .seconds(10))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, let self else { return }
+                self.checkStreamProgress(since: previous)
+                previous = self.position
+            }
+        }
+    }
+
+    func checkStreamProgress(since previous: TimeInterval) {
+        guard streamWatch != nil, position <= previous, let item = loadedItem else { return }
+        handleStreamInterruption(of: item.id, message: String(localized: "The stream stalled. Press Play to retry."))
+    }
+
+    private func handleStreamInterruption(of entryID: UUID, message: String) {
+        guard entryID == loadedItem?.id, let entry = queue.currentEntry else { return }
+        guard isPlaying, retryPosition == nil else {
+            handleFailure(of: entryID, message: message)
+            return
+        }
+        retryPosition = position
+        let item = playbackItem(for: entry)
+        loadedItem = item
+        engine.load(item, startingAt: position, next: preloadedItem)
+        engine.play()
+        watchStream()
+    }
+
     // MARK: - Engine events
 
     private func handle(_ event: PlaybackEngineEvent) {
         switch event {
         case .bufferingChanged(let entryID, let isBuffering):
-            guard entryID == loadedEntryID else { return }
+            guard entryID == loadedItem?.id else { return }
             self.isBuffering = isPlaying && !hasLoadFailure && isBuffering
         case .progressed(let newPosition, let newDuration):
             handleProgress(position: newPosition, duration: newDuration)
@@ -287,12 +338,17 @@ public final class PlayerController {
             handleAdvance(to: entryID)
         case .reachedEnd:
             handleEndOfItem()
+        case .streamInterrupted(let entryID, let message):
+            handleStreamInterruption(of: entryID, message: message)
         case .failed(let entryID, let message):
             handleFailure(of: entryID, message: message)
         }
     }
 
     private func handleProgress(position newPosition: TimeInterval, duration newDuration: TimeInterval?) {
+        if let retryPosition, newPosition >= retryPosition + 1 {
+            self.retryPosition = nil
+        }
         position = newPosition
         mediaDuration = newDuration
         scrobbler?.positionChanged(to: newPosition)
@@ -302,18 +358,20 @@ public final class PlayerController {
     /// The engine already moved on to the preloaded entry, so only the queue needs to catch up.
     private func handleAdvance(to entryID: UUID) {
         queue.advance()
-        guard queue.currentEntry?.id == entryID else {
+        guard queue.currentEntry?.id == entryID, preloadedItem?.id == entryID else {
             startCurrentEntry(at: 0, playing: isPlaying)
             return
         }
-        loadedEntryID = entryID
+        loadedItem = preloadedItem
         isBuffering = false
-        preloadedEntryID = nil
+        preloadedItem = nil
+        retryPosition = nil
         error = nil
         consecutiveFailures = 0
         mediaDuration = nil
         position = 0
         needsStartReport = true
+        watchStream()
         reportStartIfNeeded()
         queueDidChange()
     }
@@ -326,16 +384,14 @@ public final class PlayerController {
 
     /// Skips past unplayable songs while playing, giving up after every entry has failed in a row.
     private func handleFailure(of entryID: UUID, message: String) {
-        guard entryID == loadedEntryID, let song = queue.current else { return }
+        guard entryID == loadedItem?.id, let song = queue.current else { return }
         let failure = PlaybackError(songTitle: song.title, message: message)
         let failureCount = consecutiveFailures + 1
-        let canSkip = isPlaying && failureCount < queue.entries.count && queue.skipForward() != nil
+        let canSkip = isPlaying && retryPosition == nil && failureCount < queue.entries.count && queue.skipForward() != nil
         if canSkip {
             startCurrentEntry(at: 0, playing: true)
         } else {
-            isPlaying = false
-            isBuffering = false
-            engine.pause()
+            pause()
             hasLoadFailure = true
         }
         error = failure

@@ -24,6 +24,7 @@ public enum PlaybackEngineEvent: Sendable, Equatable {
     case advanced(to: PlaybackItem.ID)
     /// The current item finished with nothing preloaded after it.
     case reachedEnd
+    case streamInterrupted(itemID: PlaybackItem.ID, message: String)
     case failed(itemID: PlaybackItem.ID, message: String)
 }
 

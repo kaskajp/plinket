@@ -10,6 +10,7 @@ public final class QueuePlayerEngine: PlaybackEngine {
     public var onEvent: (@MainActor (PlaybackEngineEvent) -> Void)?
 
     private let player = AVQueuePlayer()
+    private var wantsPlayback = false
     private var current: LoadedItem?
     private var next: LoadedItem?
     /// A seek requested before the current item could seek, applied once it is ready.
@@ -35,6 +36,11 @@ public final class QueuePlayerEngine: PlaybackEngine {
     }
 
     public func load(_ current: PlaybackItem, startingAt position: TimeInterval, next: PlaybackItem?) {
+        if position == 0, advanceToPreload(for: current) {
+            preload(next: next)
+            reportBuffering()
+            return
+        }
         player.removeAllItems()
         let loadedCurrent = makeLoadedItem(current)
         self.current = loadedCurrent
@@ -43,6 +49,19 @@ public final class QueuePlayerEngine: PlaybackEngine {
         player.insert(loadedCurrent.playerItem, after: nil)
         preload(next: next)
         reportBuffering()
+    }
+
+    private func advanceToPreload(for item: PlaybackItem) -> Bool {
+        // Stream URLs are signed afresh on each request. The queue entry identifies the same stream.
+        guard let current, let next, current.item.id != item.id, next.item.id == item.id,
+              next.item.url == item.url || (!item.url.isFileURL && !next.item.url.isFileURL),
+              next.playerItem.status != .failed, player.currentItem === current.playerItem else { return false }
+        player.advanceToNextItem()
+        guard player.currentItem === next.playerItem else { return false }
+        self.current = next
+        self.next = nil
+        pendingSeekPosition = nil
+        return true
     }
 
     public func preload(next item: PlaybackItem?) {
@@ -57,11 +76,13 @@ public final class QueuePlayerEngine: PlaybackEngine {
     }
 
     public func play() {
+        wantsPlayback = true
         player.play()
         reportBuffering()
     }
 
     public func pause() {
+        wantsPlayback = false
         player.pause()
         reportBuffering()
     }
@@ -80,6 +101,7 @@ public final class QueuePlayerEngine: PlaybackEngine {
     }
 
     public func stop() {
+        wantsPlayback = false
         player.pause()
         player.removeAllItems()
         current = nil
@@ -104,7 +126,7 @@ public final class QueuePlayerEngine: PlaybackEngine {
         guard let current, player.currentItem === current.playerItem else { return }
         onEvent?(.bufferingChanged(
             itemID: current.item.id,
-            isBuffering: !current.hasReportedFailure && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            isBuffering: wantsPlayback && !current.hasReportedFailure && player.timeControlStatus != .playing
         ))
     }
 
@@ -123,8 +145,8 @@ public final class QueuePlayerEngine: PlaybackEngine {
     }
 
     private func observeProgress() {
-        timeObserver = player.addPeriodicTimeObserver(forInterval: Self.progressInterval, queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.reportProgress(at: time) }
+        timeObserver = player.addPeriodicTimeObserver(forInterval: Self.progressInterval, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reportProgress() }
         }
     }
 
@@ -139,14 +161,17 @@ public final class QueuePlayerEngine: PlaybackEngine {
             center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] notification in
                 guard let failedItem = notification.object as? AVPlayerItem else { return }
                 let failedItemID = ObjectIdentifier(failedItem)
-                let message = (notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error)?.localizedDescription
-                MainActor.assumeIsolated { self?.handlePlaybackFailure(of: failedItemID, message: message) }
+                let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error
+                MainActor.assumeIsolated { self?.handlePlaybackFailure(of: failedItemID, error: error) }
             },
         ]
     }
 
-    private func reportProgress(at time: CMTime) {
-        guard let current, player.currentItem === current.playerItem, time.isNumeric else { return }
+    private func reportProgress() {
+        guard let current, player.currentItem === current.playerItem, pendingSeekPosition == nil else { return }
+        // A tick queued before a skip can carry the previous item's position.
+        let time = player.currentTime()
+        guard time.isNumeric else { return }
         let itemDuration = current.playerItem.duration
         let duration = itemDuration.isNumeric ? itemDuration.seconds : nil
         onEvent?(.progressed(position: time.seconds, duration: duration))
@@ -158,7 +183,7 @@ public final class QueuePlayerEngine: PlaybackEngine {
         case .readyToPlay:
             applyPendingSeek()
         case .failed:
-            reportFailure(of: current, message: current.playerItem.error?.localizedDescription)
+            reportFailure(of: current, error: current.playerItem.error)
         default:
             return
         }
@@ -180,22 +205,40 @@ public final class QueuePlayerEngine: PlaybackEngine {
         self.next = nil
         onEvent?(.advanced(to: next.item.id))
         if next.playerItem.status == .failed {
-            reportFailure(of: next, message: next.playerItem.error?.localizedDescription)
+            reportFailure(of: next, error: next.playerItem.error)
         }
         reportBuffering()
     }
 
-    private func handlePlaybackFailure(of failedItemID: ObjectIdentifier, message: String?) {
+    private func handlePlaybackFailure(of failedItemID: ObjectIdentifier, error: (any Error)?) {
         guard let current, ObjectIdentifier(current.playerItem) == failedItemID else { return }
-        reportFailure(of: current, message: message)
+        reportFailure(of: current, error: error ?? current.playerItem.error)
     }
 
-    private func reportFailure(of loadedItem: LoadedItem, message: String?) {
+    private func reportFailure(of loadedItem: LoadedItem, error: (any Error)?) {
         guard !loadedItem.hasReportedFailure else { return }
         loadedItem.hasReportedFailure = true
-        let message = message ?? String(localized: "The track could not be played.")
+        let message = error?.localizedDescription ?? String(localized: "The track could not be played.")
         Logger.playback.error("Playback failed: \(message)")
-        onEvent?(.failed(itemID: loadedItem.item.id, message: message))
+        if !loadedItem.item.url.isFileURL, Self.isNetworkInterruption(error) {
+            onEvent?(.streamInterrupted(itemID: loadedItem.item.id, message: message))
+        } else {
+            onEvent?(.failed(itemID: loadedItem.item.id, message: message))
+        }
+    }
+
+    private static func isNetworkInterruption(_ error: (any Error)?) -> Bool {
+        guard let error = error as NSError? else { return false }
+        if error.domain == NSURLErrorDomain {
+            switch URLError.Code(rawValue: error.code) {
+            case .networkConnectionLost, .timedOut, .notConnectedToInternet,
+                 .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+                return true
+            default:
+                return false
+            }
+        }
+        return isNetworkInterruption(error.userInfo[NSUnderlyingErrorKey] as? any Error)
     }
 }
 
