@@ -8,6 +8,8 @@ The public website changelog is generated from published [GitHub release notes](
 
 ## [Unreleased]
 
+## [1.2.0 (4)] - 2026-12-28
+
 ### Added
 - Pair a player with ChatGPT in Settings → Assistants to find music, queue songs, albums and playlists, and control playback.
 
@@ -62,7 +64,8 @@ First version of Plinket, an album-first client for Navidrome and other Subsonic
 - About screens with links to the website and privacy policy.
 - App icon and purple accent color.
 
-[Unreleased]: https://github.com/kaskajp/plinket/compare/a8b3fb7...HEAD
+[Unreleased]: https://github.com/kaskajp/plinket/compare/v1.2.0-build.4...HEAD
+[1.2.0 (4)]: https://github.com/kaskajp/plinket/compare/v1.1.0-build.2...v1.2.0-build.4
 [1.1.0 (3)]: https://apps.apple.com/app/plinket/id6824531141
 [1.1.0 (2)]: https://github.com/kaskajp/plinket/compare/v1.0.0-build.1...v1.1.0-build.2
 [1.0.0 (1)]: https://github.com/kaskajp/plinket/releases/tag/v1.0.0-build.1
