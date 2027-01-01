@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir --require-hashes -r requirements.txt && mkdir /state && chown 10003:10003 /state
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt && pip uninstall --yes pip && mkdir /state && chown 10003:10003 /state
 COPY authorization.py players.py gateway.py ./
 USER 10003:10003
 ENV PLINKET_DATABASE=/state/players.sqlite3
